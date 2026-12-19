@@ -5,6 +5,7 @@
 
 package com.metrolist.shared.api.lyrics
 
+import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.deviceconnect.DeviceCrypto
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
@@ -44,7 +45,7 @@ class OpenRouterAuth(
             .apply {
                 parameters.append("code_challenge", challenge)
                 parameters.append("code_challenge_method", "S256")
-                parameters.append("key_label", "Metrolist")
+                parameters.append("key_label", BuildConfig.APP_NAME)
             }.buildString()
     }
 

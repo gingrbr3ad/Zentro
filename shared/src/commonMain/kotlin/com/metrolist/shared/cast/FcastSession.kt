@@ -1,5 +1,6 @@
 package com.metrolist.shared.cast
 
+import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
 import kotlinx.atomicfu.atomic
@@ -156,8 +157,8 @@ internal class FcastSession(
                 send(
                     OPCODE_INITIAL,
                     buildJsonObject {
-                        put("displayName", "Metrolist")
-                        put("appName", "Metrolist")
+                        put("displayName", BuildConfig.APP_NAME)
+                        put("appName", BuildConfig.APP_NAME)
                         put("appVersion", appVersion)
                     }.toString(),
                 )

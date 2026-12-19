@@ -5,6 +5,7 @@
 
 package com.metrolist.shared.api.lyrics
 
+import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.lyrics.romanizer.LyricsRomanizer
 import com.metrolist.shared.network.ExpectedHttpFailureStatusCodes
 import com.metrolist.shared.network.createHttpClient
@@ -148,7 +149,7 @@ class LyricsTranslationClient(
     ) {
         if (!isOpenCodeGoRequest(provider, url)) return
         header("x-opencode-session", openCodeSessionId)
-        header("User-Agent", "Metrolist")
+        header("User-Agent", BuildConfig.APP_NAME)
     }
 
     suspend fun translateLyricsLines(
@@ -599,8 +600,8 @@ class LyricsTranslationClient(
             parse = ::extractOpenAiContent,
             applyHeaders = {
                 if (apiKey.isNotBlank()) header("Authorization", "Bearer ${apiKey.trim()}")
-                header("HTTP-Referer", "https://github.com/MetrolistGroup/Metrolist")
-                header("X-Title", "Metrolist")
+                header("HTTP-Referer", "https://github.com/gingrbr3ad/Zentro")
+                header("X-Title", BuildConfig.APP_NAME)
                 applyOpenCodeGoHeaders(provider, url)
             },
         )

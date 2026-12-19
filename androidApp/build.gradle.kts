@@ -272,7 +272,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.metrolist.music"
+        applicationId = "com.zentro.music"
         minSdk = 24
         targetSdk = 37
         versionCode = 157
@@ -412,7 +412,7 @@ android {
 
 val generateAndroidStrings =
     tasks.register<GenerateAndroidStringsTask>("generateAndroidStrings") {
-        catalogDirectory.set(rootProject.layout.projectDirectory.dir("shared/src/commonMain/composeResources"))
+        catalogDirectory.set(layout.dir(rootProject.tasks.named<Sync>("prepareZentroResources").map { it.destinationDir }))
         sources.from(
             project.buildFile,
             fileTree("src") {

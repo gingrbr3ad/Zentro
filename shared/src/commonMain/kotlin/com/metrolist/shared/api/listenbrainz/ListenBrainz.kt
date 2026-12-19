@@ -1,5 +1,6 @@
 package com.metrolist.shared.api.listenbrainz
 
+import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.ScrobbleApiException
 import com.metrolist.shared.api.ScrobbleFailureDisposition
 import com.metrolist.shared.api.parseRetryAfter
@@ -110,7 +111,7 @@ object ListenBrainz {
                             "additional_info",
                             buildJsonObject {
                                 put("duration_ms", seconds * 1000L)
-                                put("submission_client", "Metrolist")
+                                put("submission_client", BuildConfig.APP_NAME)
                             },
                         )
                     }

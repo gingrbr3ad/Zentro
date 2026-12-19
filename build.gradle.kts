@@ -27,6 +27,22 @@ tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
 
+// Keep Crowdin inputs intact. Both resource compilers must see the same branded text.
+tasks.register<Sync>("prepareZentroResources") {
+    from("shared/src/commonMain/composeResources")
+    into(layout.buildDirectory.dir("generated/zentroResources"))
+    filteringCharset = "UTF-8"
+    filesMatching("values-*/strings.xml") {
+        filter { line: String ->
+            if ("name=\"credits_creator\"" in line || "name=\"account_menu_license\"" in line || "<!--" in line) {
+                line
+            } else {
+                line.replace(Regex("(?i)metrolist(?!group)(?=[^<>]*<)"), "Zentro")
+            }
+        }
+    }
+}
+
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
 

@@ -552,6 +552,7 @@ tasks.named<Test>("desktopTest") {
 }
 
 compose.resources {
+    customDirectory("commonMain", layout.dir(rootProject.tasks.named<Sync>("prepareZentroResources").map { it.destinationDir }))
     packageOfResClass = "com.metrolist.shared.generated.resources"
     publicResClass = true
 }
@@ -662,6 +663,13 @@ val generateBuildConfig =
                 .asFile
 
         inputs.files(localPropertiesFile, lastFmPropertiesFile)
+        val catalog = bundledLanguageParser.parse(file("src/commonMain/composeResources/values/strings.xml"))
+        val strings = catalog.getElementsByTagName("string")
+        fun baseString(key: String) =
+            (0 until strings.length).asSequence().map { strings.item(it) }
+                .single { it.attributes.getNamedItem("name").nodeValue == key }.textContent
+        inputs.property("appName", baseString("app_name"))
+        inputs.property("discordLabel", baseString("discord_button2_text_default"))
 
         val lastFmKey =
             providers
@@ -771,6 +779,8 @@ val generateBuildConfig =
                 @OptIn(ExperimentalObjCRefinement::class)
                 @HiddenFromObjC
                 object BuildConfig {
+                    const val APP_NAME = "${inputs.properties["appName"]}"
+                    const val DISCORD_LABEL = "${inputs.properties["discordLabel"]}"
                     const val LASTFM_API_KEY = "${inputs.properties["lastFmKey"]}"
                     const val LASTFM_SECRET = "${inputs.properties["lastFmSecret"]}"
                     const val LYPRIO_BASE_URL = "${inputs.properties["lyprioBaseUrl"]}"

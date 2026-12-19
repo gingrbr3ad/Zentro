@@ -5,6 +5,7 @@
 
 package com.metrolist.shared.remoteapi
 
+import com.metrolist.shared.BuildConfig
 import com.metrolist.shared.api.YouTubeRepository
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.PlaylistEntity
@@ -140,7 +141,7 @@ class RemoteApi(
                 ),
                 ApiOperation(
                     name = "list_playlists",
-                    description = "List the playlists in the Metrolist library with their IDs and song counts.",
+                    description = "List the playlists in the ${BuildConfig.APP_NAME} library with their IDs and song counts.",
                     inputSchema = objectSchema {},
                     handler = { listPlaylists() },
                 ),

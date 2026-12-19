@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.PowerManager
 import androidx.core.content.pm.PackageInfoCompat
 import com.metrolist.android.BuildConfig
+import com.metrolist.android.R
 import com.metrolist.shared.listentogether.ListenTogetherManager
 import com.metrolist.shared.utils.redactDiagnosticText
 import java.time.Instant
@@ -32,7 +33,7 @@ internal fun buildListenTogetherDebugReport(
     val logs = manager.logs.value
 
     return buildString {
-        appendLine("=== Metrolist Listen Together debug report ===")
+        appendLine("=== ${context.getString(R.string.app_name)} Listen Together debug report ===")
         appendLine()
 
         appendLine("-- Report --")
