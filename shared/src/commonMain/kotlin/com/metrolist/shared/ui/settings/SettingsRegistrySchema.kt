@@ -69,6 +69,7 @@ enum class SettingsPageId {
     AUDIO_QUALITY,
     DOWNLOADS,
     ACCOUNT,
+    SHUFFLE,
 }
 
 enum class SettingsChangeEffect {

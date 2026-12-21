@@ -45,6 +45,7 @@ import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.playback.isRecommendationGeneratedQueueSource
 import com.metrolist.shared.playback.isRecommendedQueueSource
 import com.metrolist.shared.playback.shouldPlayAfterSongChange
+import com.metrolist.shared.playback.shuffle.ShuffleMode
 import com.metrolist.shared.settings.MusicVideoQuality
 import com.metrolist.shared.settings.ResumeOnOpenMode
 import com.metrolist.shared.settings.Settings
@@ -313,6 +314,8 @@ class PlayerConnection(
 
     private val _shuffleModeEnabled = MutableStateFlow(false)
     override val shuffleModeEnabled: StateFlow<Boolean> = _shuffleModeEnabled.asStateFlow()
+    private val _shuffleMode = MutableStateFlow(ShuffleMode.OFF)
+    val shuffleMode: StateFlow<ShuffleMode> = _shuffleMode.asStateFlow()
 
     private val _repeatMode = MutableStateFlow(0)
     override val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
@@ -741,6 +744,9 @@ class PlayerConnection(
             service.shuffleModeEnabled.collect { _shuffleModeEnabled.value = it }
         }
         scope.launch {
+            service.shuffleManager.mode.collect { _shuffleMode.value = it }
+        }
+        scope.launch {
             player.playbackStateFlow.collect {
                 _playbackState.value =
                     when (it) {
@@ -1067,16 +1073,22 @@ class PlayerConnection(
     ) {
         val playableSongs = playableQueueSongs(songs)
         if (playableSongs.isEmpty()) return
-        playQueue(
-            playableSongs,
-            playableSongs.indices.random(),
-            queueTitle,
-            finite,
-            shuffleModeEnabled = true,
-            playlistPage = playlistPage,
-            songsOnly = songsOnly,
-            startVideo = false,
-        )
+        Settings.shared.pendingContinuePlayback = false
+        val generation = reserveExplicitPlaybackGeneration()
+        playWhenConnected(generation) {
+            playConnectedQueue(
+                generation,
+                playableSongs,
+                0,
+                queueTitle,
+                finite,
+                true,
+                playlistPage,
+                songsOnly,
+                startVideo = false,
+                shuffleFromStart = true,
+            )
+        }
     }
 
     fun playQueue(
@@ -1123,7 +1135,7 @@ class PlayerConnection(
             playConnectedQueue(
                 generation,
                 songs,
-                startIndex = if (shuffle) songs.indices.random() else 0,
+                startIndex = 0,
                 queueTitle = null,
                 finite = true,
                 shuffleModeEnabled = shuffle,
@@ -1131,6 +1143,7 @@ class PlayerConnection(
                 songsOnly = false,
                 startVideo = false,
                 startPlaying = true,
+                shuffleFromStart = shuffle,
             )
         }
     }
@@ -1146,7 +1159,54 @@ class PlayerConnection(
         songsOnly: Boolean,
         startVideo: Boolean,
         startPlaying: Boolean? = null,
+        shuffleFromStart: Boolean = false,
     ) {
+        if (shuffleFromStart && songs.isNotEmpty()) {
+            val service = musicService ?: return
+            val remoteOwnsQueue =
+                AndroidListenTogetherManager.isGuestPlaybackLocked ||
+                    AndroidDeviceConnect.manager.remote.willStartRemotePlayback
+            if (!remoteOwnsQueue) {
+                playlistRequestJob =
+                    scope.launch(Dispatchers.Main.immediate) {
+                        val order = service.shuffleManager.initialOrder(songs)
+                        if (generation != explicitPlaybackGeneration || service !== musicService) return@launch
+                        playlistRequestJob = null
+                        if (AndroidListenTogetherManager.isGuestPlaybackLocked ||
+                            AndroidDeviceConnect.manager.remote.willStartRemotePlayback
+                        ) {
+                            return@launch
+                        }
+                        service.playQueue(
+                            songs,
+                            order.first(),
+                            queueTitle = queueTitle,
+                            finite = finite,
+                            shuffleModeEnabled = true,
+                            playlistPage = playlistPage,
+                            songsOnly = songsOnly,
+                            startPlaying = startPlaying ?: localSongChangeStartsPlayback(),
+                            castAutoplay = startPlaying,
+                            shuffleOrder = order,
+                        )
+                    }
+                return
+            }
+            // Remote peers still own their shuffle order and receive the existing Boolean command.
+            playConnectedQueue(
+                generation,
+                songs,
+                songs.indices.random(),
+                queueTitle,
+                finite,
+                true,
+                playlistPage,
+                songsOnly,
+                startVideo,
+                startPlaying,
+            )
+            return
+        }
         // Synced queue snapshots have no continuation cursor in the wire protocol.
         if (playlistPage?.hasMore == true &&
             (AndroidListenTogetherManager.isGuestPlaybackLocked || AndroidDeviceConnect.manager.remote.willStartRemotePlayback)
@@ -1405,7 +1465,7 @@ class PlayerConnection(
         val index = player.currentMediaItemIndex.value
         val lastIndex = player.songQueue.value.lastIndex
         if (mode == Player.REPEAT_MODE_ALL && index == lastIndex && lastIndex >= 0) {
-            player.skipToQueueItem(0, resumePlayback = resumePlayback)
+            player.wrapQueue(resumePlayback) { _repeatMode.value == Player.REPEAT_MODE_ALL }
         } else {
             player.skipToNext(resumePlayback)
         }
@@ -1490,7 +1550,11 @@ class PlayerConnection(
             return
         }
         if (toIndex >= 0 && toIndex != index) player.moveQueueItem(index, toIndex)
-        player.skipToQueueItem(if (toIndex >= 0) toIndex else index, resumePlayback = localSongChangeStartsPlayback())
+        player.skipToQueueItem(
+            if (toIndex >= 0) toIndex else index,
+            resumePlayback = localSongChangeStartsPlayback(),
+            directSelection = true,
+        )
     }
 
     override fun skipToQueueEntry(entryKey: Long) {
@@ -1516,7 +1580,7 @@ class PlayerConnection(
             return
         }
         if (updatedSong != null) player.moveQueueItem(index, targetIndex, updatedSong)
-        player.skipToQueueItem(targetIndex, resumePlayback = localSongChangeStartsPlayback())
+        player.skipToQueueItem(targetIndex, resumePlayback = localSongChangeStartsPlayback(), directSelection = true)
     }
 
     fun setPlaybackPitch(pitch: Float) {
@@ -1550,6 +1614,33 @@ class PlayerConnection(
         setRepeatMode(nextMode)
     }
 
+    fun selectShuffleMode(mode: ShuffleMode): Boolean {
+        val service = musicService ?: return false
+        val session = service.media3Player ?: return false
+        if (AndroidListenTogetherManager.isGuestPlaybackLocked || AndroidDeviceConnect.manager.remote.isActive) return false
+        if (service.player.songQueue.value
+                .isEmpty()
+        ) {
+            return false
+        }
+        val manager = service.shuffleManager
+        val before = manager.mode.value
+        val enabled = mode != ShuffleMode.OFF
+        if (enabled) manager.select(mode)
+        if (enabled != service.player.isShuffleEnabled) {
+            session.shuffleModeEnabled = enabled
+            if (service.player.isShuffleEnabled != enabled) {
+                manager.select(before)
+                return false
+            }
+        } else if (enabled && before != mode) {
+            service.player.reshuffleUpcoming()
+        }
+        _shuffleMode.value = manager.mode.value
+        if (enabled && Settings.shared.rememberShuffleMode) Settings.shared.lastShuffleMode = mode
+        return true
+    }
+
     override fun toggleShuffle() {
         if (deferUntilConnected { toggleShuffle() }) return
         if (AndroidDeviceConnect.intercept(
@@ -1566,7 +1657,8 @@ class PlayerConnection(
             if (service != null) {
                 val enabled = !service.player.isShuffleEnabled
                 service.media3Player?.shuffleModeEnabled = enabled
-                enabled
+                _shuffleMode.value = service.shuffleManager.mode.value
+                service.player.isShuffleEnabled
             } else {
                 !_shuffleModeEnabled.value
             }

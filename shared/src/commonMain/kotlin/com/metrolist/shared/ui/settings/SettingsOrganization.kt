@@ -9,6 +9,8 @@ import com.metrolist.shared.generated.resources.settings_more_options
 import com.metrolist.shared.generated.resources.settings_navigation_gestures
 import com.metrolist.shared.generated.resources.settings_navigation_gestures_description
 import com.metrolist.shared.generated.resources.settings_queue_description
+import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.shuffle_settings_summary
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -29,6 +31,13 @@ internal fun organizeSettingsRegistry(registry: SettingsUiRegistry): SettingsUiR
             stringResource(Res.string.settings_queue_description),
             moreSettings,
             groupIds = setOf("queue"),
+        ).withSubpage(
+            SettingsPageId.PLAYER,
+            SettingsPageId.SHUFFLE,
+            stringResource(Res.string.shuffle),
+            stringResource(Res.string.shuffle_settings_summary),
+            moreSettings,
+            groupIds = setOf("shuffle"),
         ).withSubpage(
             SettingsPageId.CONTENT,
             SettingsPageId.CONTENT_HOME,

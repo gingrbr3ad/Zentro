@@ -52,6 +52,8 @@ import androidx.media3.exoplayer.util.EventLogger
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import com.metrolist.android.BuildConfig
+import com.metrolist.android.deviceconnect.AndroidDeviceConnect
+import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.innertubex.extraction.generateClientPlaybackNonce
 import com.metrolist.innertubex.extraction.strategy.PlaybackClientCatalog
 import com.metrolist.innertubex.sabr.ExperimentalSabrApi
@@ -88,6 +90,10 @@ import com.metrolist.shared.playback.playbackCrossfadeProgress
 import com.metrolist.shared.playback.playbackFailureCategoryFromSabr
 import com.metrolist.shared.playback.playbackNormalizationGain
 import com.metrolist.shared.playback.playbackOutputGain
+import com.metrolist.shared.playback.shuffle.ShuffleMode
+import com.metrolist.shared.playback.shuffle.ShuffleQueueManager
+import com.metrolist.shared.playback.shuffle.SmartShuffleRecommendationProvider
+import com.metrolist.shared.playback.shuffle.SmartShuffleSession
 import com.metrolist.shared.playback.songsShareAlbum
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.state.GlobalYouTube
@@ -100,6 +106,7 @@ import com.metrolist.shared.youtube.logging.MetrolistInnerTubeLogger
 import com.metrolist.shared.youtube.playback.PlaybackBandwidthMeter
 import com.metrolist.shared.youtube.playback.PlaybackEventKind
 import com.metrolist.shared.youtube.playback.PlaybackEventLog
+import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import com.metrolist.shared.youtube.playback.PlaybackResource
 import com.metrolist.shared.youtube.playback.matchingLiveState
 import com.metrolist.shared.youtube.playback.publisherPodcastDataSource
@@ -384,6 +391,8 @@ internal fun effectivePlaybackVolume(
 @OptIn(ExperimentalSabrApi::class)
 class ExoPlaybackPlayer(
     context: Context,
+    private val shuffleManager: ShuffleQueueManager,
+    private val smartRecommendations: SmartShuffleRecommendationProvider,
     private val onPlaybackCommand: () -> Unit = {},
     private val isVideoTransitionPending: () -> Boolean = { false },
     private val isCasting: () -> Boolean = { false },
@@ -400,6 +409,9 @@ class ExoPlaybackPlayer(
     private var playbackReporter =
         YouTubePlaybackReporter.create(scope, GlobalYouTubeRepository.instance).also(playbackReporters::add)
     private val queue = MusicQueue()
+    private var shuffleJob: Job? = null
+    private var discoveryJob: Job? = null
+    private val suggestedDiscoveryIds = mutableSetOf<String>()
     private val playbackAudioAttributes =
         AudioAttributes
             .Builder()
@@ -1500,9 +1512,15 @@ class ExoPlaybackPlayer(
         preparePlayback: Boolean,
         recommendationsSongsOnly: Boolean,
         castAutoplay: Boolean?,
+        shuffleOrder: IntArray?,
     ) {
+        shuffleJob?.cancel()
+        discoveryJob?.cancel()
         cancelNextInternal()
-        queue.setQueue(songs, startIndex, recommendationsSongsOnly)
+        suggestedDiscoveryIds.clear()
+        queue.setQueue(songs, startIndex, recommendationsSongsOnly, shuffleOrder)
+        shuffleManager.synchronize(queue.isShuffled)
+        startDiscovery()
         if (preparePlayback) {
             request(queue.currentSong(), startPositionMs, resumePlayback = startPlaying, castAutoplay = castAutoplay)
         } else {
@@ -1522,7 +1540,12 @@ class ExoPlaybackPlayer(
     ) {
         requestCounter++
         playbackTransitions.clear()
+        shuffleJob?.cancel()
+        discoveryJob?.cancel()
+        suggestedDiscoveryIds.clear()
         queue.restore(snapshot)
+        shuffleManager.synchronize(queue.isShuffled)
+        if (queue.isShuffled && snapshot.shufflePending) scheduleShuffle() else startDiscovery()
         queueTrackChangePending = queueTrackChangePending || currentTrackChanged
     }
 
@@ -1540,7 +1563,8 @@ class ExoPlaybackPlayer(
         get() = controllerClock?.playback?.ready ?: (exo.playbackState == Player.STATE_READY)
 
     override fun appendPlaylistSongs(songs: List<SongItem>) {
-        queue.appendPage(songs)
+        queue.appendPage(songs, mixImmediately = false)
+        if (queue.isShuffled && songs.isNotEmpty()) scheduleShuffle()
         cancelNextIfQueueTargetChanged()
         prepareEnqueuedCurrent(queue) { song, resume -> request(song, resumePlayback = resume) }
     }
@@ -1553,6 +1577,7 @@ class ExoPlaybackPlayer(
             songs.map(SongItem::asManuallyAddedQueueItem),
             preventDuplicates = Settings.shared.preventDuplicateTracksInQueue,
             insertIndex = index,
+            pinPosition = true,
         )
         cancelNextIfQueueTargetChanged()
         prepareEnqueuedCurrent(queue) { song, resume -> request(song, resumePlayback = resume) }
@@ -1703,22 +1728,132 @@ class ExoPlaybackPlayer(
         positionMs: Long,
         resumePlayback: Boolean,
         backward: Boolean,
+        directSelection: Boolean,
     ) {
+        if (backward && queue.currentIndex.value == 0 && index == queue.items.value.lastIndex && queue.revisitCycle(true)) {
+            discoveryJob?.cancel()
+            request(queue.currentSong(), positionMs, resumePlayback, backward)
+            return
+        }
         if (resumePlayback && wantsPlayback && positionMs == 0L && index == queue.currentIndex.value + 1) {
             skipToNext(resumePlayback = resumePlayback, backward = backward)
         } else {
-            request(queue.skipTo(index), positionMs, resumePlayback, backward)
+            val selected = if (directSelection) queue.selectForPlayback(index) else queue.skipTo(index)
+            request(selected, positionMs, resumePlayback, backward)
         }
     }
 
+    override fun reshuffleUpcoming() {
+        if (queue.isShuffled) scheduleShuffle()
+    }
+
+    private fun startDiscovery() {
+        discoveryJob?.cancel()
+        if (!queue.isShuffled || shuffleManager.mode.value != ShuffleMode.SMART) {
+            if (queue.removePendingDiscoveries()) cancelNextIfQueueTargetChanged()
+            return
+        }
+        discoveryJob =
+            scope.launch {
+                combine(
+                    PlaybackNetworkStateStore.state,
+                    AndroidDeviceConnect.manager.remote.state,
+                    AndroidListenTogetherManager.isGuestPlaybackLockedFlow,
+                ) { network, remote, guest ->
+                    network.connected && remote.sessionId == null && !guest
+                }.distinctUntilChanged().collectLatest { available ->
+                    if (!available) {
+                        if (queue.removePendingDiscoveries()) cancelNextIfQueueTargetChanged()
+                        return@collectLatest
+                    }
+                    val session =
+                        SmartShuffleSession(
+                            smartRecommendations,
+                            Settings.shared.shufflePreferences().discoveryInterval,
+                            queue.currentIndex.value,
+                            suggestedDiscoveryIds,
+                        )
+                    queue.snapshots.collect {
+                        if (session.fill(queue)) cancelNextIfQueueTargetChanged()
+                    }
+                }
+            }
+    }
+
+    private fun scheduleShuffle() {
+        shuffleJob?.cancel()
+        discoveryJob?.cancel()
+        if (queue.removePendingDiscoveries()) cancelNextIfQueueTargetChanged()
+        shuffleJob =
+            scope.launch {
+                // A page or manual edit may land during the history read. Rebase only pending work.
+                while (queue.isShuffled && queue.items.value.isNotEmpty()) {
+                    val expected = queue.snapshot()
+                    if (shuffleManager.shuffle(queue, cycle = false) { true }) {
+                        cancelNextIfQueueTargetChanged()
+                        startDiscovery()
+                        break
+                    }
+                    if (queue.snapshot() === expected) break
+                }
+            }
+    }
+
+    override fun wrapQueue(
+        resumePlayback: Boolean,
+        stillRepeating: () -> Boolean,
+    ) {
+        if (!queue.isShuffled || queue.items.value.size <= 1) {
+            skipToQueueItem(0, resumePlayback = resumePlayback)
+            return
+        }
+        shuffleJob?.cancel()
+        discoveryJob?.cancel()
+        if (queue.revisitCycle(false)) {
+            startDiscovery()
+            request(queue.currentSong(), resumePlayback = resumePlayback)
+            return
+        }
+        val last = currentQueueEntryKey()
+        val requestId = requestCounter
+        shuffleJob =
+            scope.launch {
+                fun valid() = stillRepeating() && requestCounter == requestId && currentQueueEntryKey() == last && queue.isShuffled
+                while (valid() && queue.items.value.isNotEmpty()) {
+                    if (queue.peekNext() != null) {
+                        skipToNext(resumePlayback)
+                        return@launch
+                    }
+                    val expected = queue.snapshot()
+                    if (shuffleManager.shuffle(queue, cycle = true, stillCurrent = ::valid)) {
+                        startDiscovery()
+                        request(queue.currentSong(), resumePlayback = resumePlayback)
+                        return@launch
+                    }
+                    if (queue.snapshot() === expected) break
+                }
+            }
+    }
+
     override fun toggleShuffle(preserveHistory: Boolean): Boolean {
-        queue.toggleShuffle(preserveHistory, legacyShuffle = Settings.shared.useLegacyShuffle)
+        shuffleJob?.cancel()
+        discoveryJob?.cancel()
+        if (queue.isShuffled) {
+            queue.toggleShuffle()
+            shuffleManager.synchronize(false)
+        } else {
+            queue.beginShuffle(preserveHistory)
+            shuffleManager.synchronize(queue.isShuffled)
+            if (queue.isShuffled) scheduleShuffle()
+        }
         cancelNextIfQueueTargetChanged()
         return queue.isShuffled
     }
 
     override fun restoreShuffleMode(enabled: Boolean) {
         queue.restoreShuffleMode(enabled)
+        shuffleManager.synchronize(queue.isShuffled)
+        startDiscovery()
         cancelNextIfQueueTargetChanged()
     }
 
@@ -1764,6 +1899,8 @@ class ExoPlaybackPlayer(
             }
 
     override fun release() {
+        shuffleJob?.cancel()
+        discoveryJob?.cancel()
         a2dpMonitor.close()
         requestCounter++
         playbackTransitions.clear()

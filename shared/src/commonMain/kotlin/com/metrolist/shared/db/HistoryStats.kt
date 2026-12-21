@@ -804,6 +804,27 @@ data class LastPlay(
     val playedAt: Long,
 )
 
+/** Read qualifying local events once across all playlists, including the selected playlist. */
+suspend fun MusicDatabase.shuffleLastPlays(songIds: Set<String>): Map<String, Long> =
+    withHistoryStatExclusions {
+        val result = mutableMapOf<String, Long>()
+        // Leave room for the time bounds on SQLite builds with a 999-variable limit.
+        for (batch in songIds.chunked(900)) {
+            val query =
+                historyStatsQuery(
+                    "SELECT e.songId AS id, MAX(e.timestamp) AS playedAt",
+                    Long.MIN_VALUE,
+                    Long.MAX_VALUE,
+                    true,
+                    "AND e.source = 'LOCAL' AND e.playTimeKnown = 1 AND " +
+                        "(e.playTime >= 30000 OR (s.duration > 0 AND e.playTime >= s.duration * 500)) GROUP BY e.songId",
+                    songIds = batch,
+                )
+            for (play in dao().lastPlays(query)) result[play.id] = play.playedAt
+        }
+        result
+    }
+
 internal fun MusicDatabase.lastPlayTimes(): Flow<Map<String, Long>> =
     visibleSongStats("SELECT e.songId AS id, MAX(e.timestamp) AS playedAt") { query ->
         dao().lastPlays(query).associate { it.id to it.playedAt }

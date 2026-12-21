@@ -146,6 +146,7 @@ import com.metrolist.shared.generated.resources.saved_to_library
 import com.metrolist.shared.generated.resources.select_all
 import com.metrolist.shared.generated.resources.select_track_by_artist
 import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.shuffle_discovery_track
 import com.metrolist.shared.generated.resources.suggested_tracks
 import com.metrolist.shared.generated.resources.undo
 import com.metrolist.shared.generated.resources.unlock_queue
@@ -163,8 +164,10 @@ import com.metrolist.shared.ui.components.AiBadge
 import com.metrolist.shared.ui.components.ChipShelf
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
 import com.metrolist.shared.ui.components.LocalPlayerAppColorScheme
+import com.metrolist.shared.ui.components.LocalShuffleControls
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.ReorderMenu
+import com.metrolist.shared.ui.components.ShuffleModeButton
 import com.metrolist.shared.ui.components.animateCurrentSongColors
 import com.metrolist.shared.ui.components.animatedCurrentSongArtworkShape
 import com.metrolist.shared.ui.components.currentSongSemantics
@@ -291,6 +294,7 @@ data class QueueTrack(
     val isSaved: Boolean,
     val isDownloaded: Boolean = false,
     val isSuggested: Boolean = false,
+    val isDiscovery: Boolean = false,
     val canRemove: Boolean = true,
     val queueIndex: Int = -1,
     val entryKey: Long = -1L,
@@ -319,6 +323,7 @@ internal fun prepareQueueTracks(
             isSaved = item.isSaved,
             isDownloaded = item.id in downloadedSongIds,
             isSuggested = item.isSuggested,
+            isDiscovery = item.isDiscovery,
             canRemove = entryKey >= 0,
             queueIndex = index,
             entryKey = entryKey,
@@ -1064,19 +1069,25 @@ private fun QueueBottomToolbar(
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            hapticManager.perform(HapticEvent.PRESS)
-                            onEvent(QueueEvent.ToggleShuffle)
-                        },
-                        modifier = Modifier.size(48.dp).tvFocusHighlight(CircleShape, scale = 1f),
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(
-                            imageVector = MetrolistIcons.Rounded.Shuffle,
-                            contentDescription = stringResource(Res.string.shuffle),
-                            tint = if (isShuffleOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
+                    val toggleShuffle: () -> Unit = {
+                        hapticManager.perform(HapticEvent.PRESS)
+                        onEvent(QueueEvent.ToggleShuffle)
+                    }
+                    val controls = LocalShuffleControls.current
+                    if (controls != null) {
+                        ShuffleModeButton(controls, isShuffleOn, toggleShuffle, Modifier.size(48.dp))
+                    } else {
+                        IconButton(
+                            onClick = toggleShuffle,
+                            modifier = Modifier.size(48.dp).tvFocusHighlight(CircleShape, scale = 1f),
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(
+                                imageVector = MetrolistIcons.Rounded.Shuffle,
+                                contentDescription = stringResource(Res.string.shuffle),
+                                tint = if (isShuffleOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -1591,6 +1602,7 @@ private fun TrackItem(
                     MetadataIcons(track = track, aiLabeled = aiLabeled)
                     if (
                         aiLabeled ||
+                        track.isDiscovery ||
                         track.isLiked ||
                         track.isExplicit ||
                         track.isSaved ||
@@ -1657,6 +1669,14 @@ private fun MetadataIcons(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(1.3.dp),
     ) {
+        if (track.isDiscovery) {
+            Icon(
+                imageVector = MetrolistIcons.Outlined.AutoAwesome,
+                contentDescription = stringResource(Res.string.shuffle_discovery_track),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+        }
         if (aiLabeled) AiBadge()
         if (track.isLiked) {
             Icon(

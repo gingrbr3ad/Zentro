@@ -100,6 +100,7 @@ import com.metrolist.shared.cast.isPlayableOn
 import com.metrolist.shared.cast.resolveCastResource
 import com.metrolist.shared.cast.shouldHandleCastPlaybackEnd
 import com.metrolist.shared.db.MusicDatabase
+import com.metrolist.shared.db.shuffleLastPlays
 import com.metrolist.shared.deviceconnect.DcPlaybackAction
 import com.metrolist.shared.deviceconnect.DcPlaybackCommand
 import com.metrolist.shared.deviceconnect.DcRepeatMode
@@ -144,6 +145,8 @@ import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.playback.isMediaTransportFailure
 import com.metrolist.shared.playback.observePlaybackCheckpoints
 import com.metrolist.shared.playback.shouldSkipAfterPlaybackFailure
+import com.metrolist.shared.playback.shuffle.ShuffleQueueManager
+import com.metrolist.shared.playback.shuffle.SmartShuffleRecommendationProvider
 import com.metrolist.shared.playback.sponsorblock.observeSponsorBlockSkipping
 import com.metrolist.shared.scrobble.ScrobbleManager
 import com.metrolist.shared.scrobble.ScrobbleSessions
@@ -486,6 +489,25 @@ class MusicService :
         )
     }
     private lateinit var listeningHistory: AndroidListeningHistory
+    internal val shuffleManager =
+        ShuffleQueueManager(preferences = { Settings.shared.shufflePreferences() }) { ids ->
+            if (!::listeningHistory.isInitialized || Settings.shared.pauseListenHistory || !listeningHistory.enabled) {
+                return@ShuffleQueueManager null
+            }
+            val saved =
+                try {
+                    withContext(Dispatchers.IO) { database.shuffleLastPlays(ids) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    Timber.w(failure, "Shuffle history unavailable")
+                    emptyMap()
+                }
+            val session = listeningHistory.shuffleSession(ids) ?: return@ShuffleQueueManager null
+            saved.toMutableMap().apply {
+                for ((id, time) in session) put(id, maxOf(get(id) ?: time, time))
+            }
+        }
     private val externalReportingEnabled: Boolean get() = listeningHistory.enabled
     lateinit var sleepTimerController: SleepTimerController
         private set
@@ -681,6 +703,14 @@ class MusicService :
         player =
             ExoPlaybackPlayer(
                 this,
+                shuffleManager = shuffleManager,
+                smartRecommendations =
+                    SmartShuffleRecommendationProvider(
+                        loadRadio = { seed ->
+                            withContext(Dispatchers.IO) { GlobalYouTubeRepository.instance.startRadioQueue(seed).songs }
+                        },
+                        isBlocked = { BlockedContent.isHiddenFromFeeds(it) || SoundProof.matches(it) },
+                    ),
                 onPlaybackCommand = ::onPlaybackCommand,
                 isVideoTransitionPending = { ::videoMode.isInitialized && videoMode.isVideoModeResolving.value },
                 isCasting = { castManager.state.value.isConnected },
@@ -3505,6 +3535,7 @@ class MusicService :
         startPlaying: Boolean = true,
         startVideo: Boolean = false,
         castAutoplay: Boolean? = null,
+        shuffleOrder: IntArray? = null,
     ) {
         playbackBenchmark.cancel()
         queueCoordinator.playQueue(
@@ -3520,6 +3551,7 @@ class MusicService :
             startPlaying,
             startVideo,
             castAutoplay = castAutoplay,
+            shuffleOrder = shuffleOrder,
         )
     }
 

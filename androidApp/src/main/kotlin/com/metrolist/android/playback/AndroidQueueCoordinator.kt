@@ -461,6 +461,7 @@ internal class AndroidQueueCoordinator(
         startVideo: Boolean = false,
         radioQueue: Boolean = false,
         castAutoplay: Boolean? = null,
+        shuffleOrder: IntArray? = null,
     ) {
         val (playableSongs, adjustedStartIndex) =
             filteredQueueSelection(songs, startIndex, queueBlockFilter()) ?: return
@@ -497,8 +498,9 @@ internal class AndroidQueueCoordinator(
                 startPositionMs = startPositionMs,
                 recommendationsSongsOnly = songsOnly,
                 castAutoplay = castAutoplay,
+                shuffleOrder = shuffleOrder?.takeIf { shuffleEnabled && playableSongs.size == songs.size },
             )
-            if (shuffleEnabled) player.toggleShuffle(preserveHistory = false)
+            if (shuffleEnabled && !player.isShuffleEnabled) player.toggleShuffle(preserveHistory = false)
             _shuffleModeEnabled.value = player.isShuffleEnabled
         }
     }
@@ -530,10 +532,10 @@ internal class AndroidQueueCoordinator(
             val preparedQueue =
                 MusicQueue().apply {
                     setQueue(preparedSongs, adjustedStartIndex)
-                    if (shuffleEnabled) toggleShuffle(preserveHistory = false, legacyShuffle = Settings.shared.useLegacyShuffle)
                 }
             replaceQueueSession(preparedSongs, adjustedStartIndex, title, finite = true) {
                 player.restoreQueue(preparedQueue.snapshot())
+                if (shuffleEnabled) player.toggleShuffle(preserveHistory = false)
                 _shuffleModeEnabled.value = player.isShuffleEnabled
             }
             true
@@ -648,7 +650,7 @@ internal class AndroidQueueCoordinator(
                     if (Settings.shared.persistentShuffleAcrossQueues &&
                         player.isShuffleEnabled
                     ) {
-                        queue.toggleShuffle(legacyShuffle = Settings.shared.useLegacyShuffle)
+                        queue.restoreShuffleMode(true)
                     }
                     player.restoreQueue(queue.snapshot())
                     if (startPlaying && !castState().isConnected && !player.wantsPlayback) player.resume()
@@ -1315,7 +1317,7 @@ internal class AndroidQueueCoordinator(
             hasMore = playlistPage?.hasMore == true,
         )?.let { index ->
             transitions.cancelNextTrackPreload()
-            player.skipToQueueItem(index)
+            advanceRepeatedItem(index)
             return
         }
         if (completedPlaybackInstanceId != null && transitions.consumePreloadedNext(completedPlaybackInstanceId)) return
@@ -1342,7 +1344,7 @@ internal class AndroidQueueCoordinator(
             player.songQueue.value.lastIndex,
             hasMore = playlistPage?.hasMore == true,
         )?.let { index ->
-            player.skipToQueueItem(index)
+            advanceRepeatedItem(index)
             return
         }
 
@@ -1368,6 +1370,14 @@ internal class AndroidQueueCoordinator(
 
         if (sessionId != queueSessionId) return
         player.skipToNext()
+    }
+
+    private fun advanceRepeatedItem(index: Int) {
+        if (repeatMode.value == Player.REPEAT_MODE_ALL) {
+            player.wrapQueue(resumePlayback = true) { repeatMode.value == Player.REPEAT_MODE_ALL }
+        } else {
+            player.skipToQueueItem(index)
+        }
     }
 
     suspend fun extendRadioQueue(

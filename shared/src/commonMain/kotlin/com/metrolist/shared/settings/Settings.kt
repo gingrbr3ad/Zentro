@@ -76,6 +76,7 @@ import com.metrolist.shared.constants.ClassicRecommendationsKey
 import com.metrolist.shared.constants.CollectionCoversKey
 import com.metrolist.shared.constants.DatabaseLikesRecoveryVersionKey
 import com.metrolist.shared.constants.DefaultOpenTabKey
+import com.metrolist.shared.constants.DefaultShuffleModeKey
 import com.metrolist.shared.constants.DelegatedSessionDataSyncIdKey
 import com.metrolist.shared.constants.DelegatedSessionIdKey
 import com.metrolist.shared.constants.DeletedPlaylistIdsJsonKey
@@ -136,6 +137,7 @@ import com.metrolist.shared.constants.LastFmPhotoCacheJsonKey
 import com.metrolist.shared.constants.LastLibraryRefreshAccountKey
 import com.metrolist.shared.constants.LastLibraryRefreshEpochKey
 import com.metrolist.shared.constants.LastRemoteLibraryItemKeysJsonKey
+import com.metrolist.shared.constants.LastShuffleModeKey
 import com.metrolist.shared.constants.LibraryGridColumnsKey
 import com.metrolist.shared.constants.LibraryManualOrderKey
 import com.metrolist.shared.constants.LibraryPinchColumnsKey
@@ -196,6 +198,7 @@ import com.metrolist.shared.constants.PreferWordSyncedLyricsKey
 import com.metrolist.shared.constants.PromptContinuePlaybackKey
 import com.metrolist.shared.constants.QueuedYouTubeHistoryJsonKey
 import com.metrolist.shared.constants.RecentPlayedSearchSongsJsonKey
+import com.metrolist.shared.constants.RememberShuffleModeKey
 import com.metrolist.shared.constants.RemoteApiAllowNetworkKey
 import com.metrolist.shared.constants.RemoteApiClientsKey
 import com.metrolist.shared.constants.RemoteApiEnabledKey
@@ -223,6 +226,9 @@ import com.metrolist.shared.constants.ShowMiniPlayerSubscribeButtonKey
 import com.metrolist.shared.constants.ShowPlayerCastButtonKey
 import com.metrolist.shared.constants.ShowPlayerVideoButtonKey
 import com.metrolist.shared.constants.ShowTaskbarProgressKey
+import com.metrolist.shared.constants.ShuffleArtistDiversityKey
+import com.metrolist.shared.constants.ShuffleAvoidRecentKey
+import com.metrolist.shared.constants.ShuffleDiscoveryIntervalKey
 import com.metrolist.shared.constants.SkipSoundProofArtistsKey
 import com.metrolist.shared.constants.SleepTimerDefaultFadeOutKey
 import com.metrolist.shared.constants.SleepTimerDefaultFinishCurrentSongKey
@@ -269,6 +275,8 @@ import com.metrolist.shared.model.PlaylistPickerSort
 import com.metrolist.shared.model.PlaylistSongSort
 import com.metrolist.shared.model.SortDirection
 import com.metrolist.shared.playback.SleepTimerDefaults
+import com.metrolist.shared.playback.shuffle.ShuffleMode
+import com.metrolist.shared.playback.shuffle.ShufflePreferences
 import com.metrolist.shared.remoteapi.DEFAULT_REMOTE_API_PORT
 import com.metrolist.shared.update.ReleaseVersion
 import com.metrolist.shared.youtube.playback.PlaybackNetworkState
@@ -534,6 +542,20 @@ class Settings(
     var useLegacyShuffle by preference(UseLegacyShuffleKey, true)
     var rememberShuffleAndRepeat by preference(true)
     var shuffleEnabled by preference(false)
+    var defaultShuffleMode by preference(DefaultShuffleModeKey, ShuffleMode.INTELLIGENT)
+    var lastShuffleMode by preference(LastShuffleModeKey, ShuffleMode.OFF)
+    var shuffleAvoidRecent by preference(ShuffleAvoidRecentKey, true)
+    var shuffleArtistDiversity by preference(ShuffleArtistDiversityKey, true)
+    var shuffleDiscoveryInterval by preference(ShuffleDiscoveryIntervalKey, 4)
+    var rememberShuffleMode by preference(RememberShuffleModeKey, true)
+
+    fun shufflePreferences(): ShufflePreferences {
+        val preferred =
+            lastShuffleMode.takeIf { rememberShuffleMode && it != ShuffleMode.OFF }
+                ?: defaultShuffleMode.takeUnless { it == ShuffleMode.OFF } ?: ShuffleMode.INTELLIGENT
+        return ShufflePreferences(preferred, shuffleAvoidRecent, shuffleArtistDiversity, shuffleDiscoveryInterval.coerceIn(3, 5))
+    }
+
     var androidAutoTargetPlaylist by preference(AndroidAutoTargetPlaylistKey, "")
     var androidAutoPinnedPlaylistsJson by preference(AndroidAutoPinnedPlaylistsJsonKey, "[]")
     var androidAutoPinnedPlaylistPlaybackMode by preference(

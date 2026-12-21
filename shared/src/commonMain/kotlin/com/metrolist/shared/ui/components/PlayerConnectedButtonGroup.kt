@@ -36,6 +36,7 @@ import com.metrolist.shared.generated.resources.fullscreen
 import com.metrolist.shared.generated.resources.lyrics
 import com.metrolist.shared.generated.resources.queue
 import com.metrolist.shared.generated.resources.shuffle
+import com.metrolist.shared.generated.resources.shuffle_pick_mode
 import com.metrolist.shared.generated.resources.sleep_timer
 import com.metrolist.shared.generated.resources.subtitles
 import com.metrolist.shared.generated.resources.video_viewer
@@ -84,6 +85,16 @@ fun PlayerConnectedButtonGroup(
     val iconSize = if (compact) 20.dp else 24.dp
     val buttonWidth = playerGroupButtonWidth(touchTarget)
 
+    val picker = LocalShuffleControls.current
+    val shuffleAction =
+        onShuffleClick?.let {
+            PlayerControlAction(
+                icon = MetrolistIcons.Rounded.Shuffle,
+                contentDescription = stringResource(Res.string.shuffle),
+                onClick = it,
+                checked = isShuffled,
+            )
+        }
     val actions =
         listOfNotNull(
             PlayerControlAction(
@@ -101,14 +112,7 @@ fun PlayerConnectedButtonGroup(
                     text = sleepTimerDisplay,
                 )
             },
-            onShuffleClick?.let {
-                PlayerControlAction(
-                    icon = MetrolistIcons.Rounded.Shuffle,
-                    contentDescription = stringResource(Res.string.shuffle),
-                    onClick = it,
-                    checked = isShuffled,
-                )
-            },
+            shuffleAction,
             onLyricsClick?.let {
                 PlayerControlAction(
                     icon = MetrolistIcons.Default.Lyrics,
@@ -183,42 +187,56 @@ fun PlayerConnectedButtonGroup(
         modifier = modifier.height(touchTarget).playerControlBlend(),
     ) {
         actions.forEachIndexed { index, action ->
+            val controls = if (action === shuffleAction) picker else null
             customItem(
                 buttonGroupContent = {
                     val leading = index == 0
                     val trailing = index == actions.lastIndex
-                    PlayerGroupToggleButton(
-                        checked = action.checked == true,
-                        onCheckedChange = { action.onClick() },
-                        leading = leading,
-                        trailing = trailing,
-                        height = touchTarget,
-                        enabled = action.enabled,
-                        contentPadding =
+                    if (controls != null) {
+                        ShuffleModeButton(
+                            controls,
+                            isShuffled,
+                            action.onClick,
+                            modifier = Modifier.navigationPopupSource().size(width = buttonWidth, height = touchTarget),
+                            shape = playerGroupButtonShapes(leading, trailing).shape,
+                            background = playerInactiveControlContainerColor(),
+                            inactive = playerControlContentColor(),
+                            iconSize = iconSize,
+                        )
+                    } else {
+                        PlayerGroupToggleButton(
+                            checked = action.checked == true,
+                            onCheckedChange = { action.onClick() },
+                            leading = leading,
+                            trailing = trailing,
+                            height = touchTarget,
+                            enabled = action.enabled,
+                            contentPadding =
+                                if (action.text != null) {
+                                    PaddingValues(horizontal = 8.dp)
+                                } else {
+                                    PaddingValues(0.dp)
+                                },
+                            modifier =
+                                Modifier
+                                    .navigationPopupSource()
+                                    .then(if (action.text != null) Modifier.widthIn(min = buttonWidth) else Modifier.width(buttonWidth))
+                                    .tvFocusHighlight(playerGroupButtonShapes(leading, trailing).shape, bringIntoView = false),
+                        ) {
                             if (action.text != null) {
-                                PaddingValues(horizontal = 8.dp)
+                                Text(
+                                    text = action.text,
+                                    modifier = Modifier.semantics { contentDescription = action.contentDescription },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                )
                             } else {
-                                PaddingValues(0.dp)
-                            },
-                        modifier =
-                            Modifier
-                                .navigationPopupSource()
-                                .then(if (action.text != null) Modifier.widthIn(min = buttonWidth) else Modifier.width(buttonWidth))
-                                .tvFocusHighlight(playerGroupButtonShapes(leading, trailing).shape, bringIntoView = false),
-                    ) {
-                        if (action.text != null) {
-                            Text(
-                                text = action.text,
-                                modifier = Modifier.semantics { contentDescription = action.contentDescription },
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                            )
-                        } else {
-                            Icon(
-                                imageVector = action.icon,
-                                contentDescription = action.contentDescription,
-                                modifier = Modifier.size(iconSize),
-                            )
+                                Icon(
+                                    imageVector = action.icon,
+                                    contentDescription = action.contentDescription,
+                                    modifier = Modifier.size(iconSize),
+                                )
+                            }
                         }
                     }
                 },
@@ -248,7 +266,7 @@ fun PlayerConnectedButtonGroup(
                             },
                             text = {
                                 Text(
-                                    action.contentDescription,
+                                    if (controls != null) stringResource(Res.string.shuffle_pick_mode) else action.contentDescription,
                                     color = if (isChecked) activeColor else defaultColor,
                                     fontWeight =
                                         if (isChecked) {
@@ -286,7 +304,7 @@ fun PlayerConnectedButtonGroup(
                                 } else {
                                     null
                                 },
-                            onClick = { action.onClick() },
+                            onClick = controls?.open ?: action.onClick,
                             enabled = action.enabled,
                         )
                     }

@@ -143,23 +143,28 @@ fun VintagePlayerControls(
             val primaryButtonModifier = if (hasSecondaryControls) Modifier.weight(1f, fill = false) else Modifier
 
             if (onShuffleClick != null) {
-                IconToggleButton(
-                    checked = isShuffled,
-                    onCheckedChange = { onShuffleClick() },
-                    enabled = enabled,
-                    colors =
-                        IconButtonDefaults.iconToggleButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            checkedContentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    modifier = Modifier.tvFocusHighlight(CircleShape),
-                    shapes = IconButtonDefaults.toggleableShapes(),
-                ) {
-                    Icon(
-                        imageVector = MetrolistIcons.Rounded.Shuffle,
-                        contentDescription = stringResource(Res.string.shuffle),
-                        modifier = Modifier.size(24.dp),
-                    )
+                val controls = LocalShuffleControls.current
+                if (controls != null) {
+                    ShuffleModeButton(controls, isShuffled, onShuffleClick, Modifier.size(48.dp), enabled = enabled)
+                } else {
+                    IconToggleButton(
+                        checked = isShuffled,
+                        onCheckedChange = { onShuffleClick() },
+                        enabled = enabled,
+                        colors =
+                            IconButtonDefaults.iconToggleButtonColors(
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                checkedContentColor = MaterialTheme.colorScheme.primary,
+                            ),
+                        modifier = Modifier.tvFocusHighlight(CircleShape),
+                        shapes = IconButtonDefaults.toggleableShapes(),
+                    ) {
+                        Icon(
+                            imageVector = MetrolistIcons.Rounded.Shuffle,
+                            contentDescription = stringResource(Res.string.shuffle),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                 }
             }
 

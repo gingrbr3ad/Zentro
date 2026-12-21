@@ -34,7 +34,7 @@ internal fun enqueueSongs(
                         .queueSourceTitle
                         .isRecommendationGeneratedQueueSource()
             }
-        queue.addToQueue(manual, preventDuplicates, insertIndex)
+        queue.addToQueue(manual, preventDuplicates, insertIndex, pinPosition = true)
         queue.addToQueue(recommended, preventDuplicates)
     }
 }

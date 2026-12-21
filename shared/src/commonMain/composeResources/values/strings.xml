@@ -116,6 +116,33 @@
     <!-- Translators: Imperative action label for try again; retained for translation compatibility but not currently referenced by app code. -->
     <!-- Translators: Imperative playback action shown on buttons and menus. -->
     <string name="shuffle">Shuffle</string>
+    <string name="shuffle_mode_off">Shuffle off</string>
+    <string name="shuffle_mode_standard">Standard Shuffle</string>
+    <string name="shuffle_mode_intelligent">Intelligent Shuffle</string>
+    <string name="shuffle_mode_smart">Smart Shuffle</string>
+    <string name="shuffle_off_summary">Return upcoming tracks to playlist order.</string>
+    <string name="shuffle_standard_summary">Give every eligible queue entry an equal chance.</string>
+    <string name="shuffle_intelligent_summary">Balance recent plays, artists and albums.</string>
+    <string name="shuffle_smart_summary">Mix in related songs while online. Offline, use Intelligent Shuffle.</string>
+    <string name="shuffle_discovery_track">Smart Shuffle recommendation</string>
+    <string name="shuffle_settings_summary">Choose a shuffle mode and adjust how songs are mixed.</string>
+    <string name="shuffle_default">Default shuffle mode</string>
+    <string name="shuffle_default_summary">Used when you turn on shuffle without a remembered choice.</string>
+    <string name="shuffle_avoid_recent">Avoid recently played songs</string>
+    <string name="shuffle_avoid_summary">Use local listening history to move recent songs later in the mix.</string>
+    <string name="shuffle_artist_diversity">Artist diversity</string>
+    <string name="shuffle_artist_summary">Space out songs by the same artist, including featured artists.</string>
+    <string name="shuffle_frequency">Discovery frequency</string>
+    <string name="shuffle_frequency_summary">How often Smart Shuffle adds a recommended song.</string>
+    <string name="shuffle_frequency_value">Every %1$d songs</string>
+    <string name="shuffle_remember">Remember shuffle mode</string>
+    <string name="shuffle_remember_summary">Use the last mode you chose when you turn shuffle back on.</string>
+    <string name="shuffle_pick_mode">Choose shuffle mode</string>
+    <string name="shuffle_enabled_message">%1$s enabled</string>
+    <string name="shuffle_disabled_message">Shuffle disabled</string>
+    <string name="shuffle_legacy_remote">Legacy shuffle for Device Connect</string>
+    <string name="shuffle_smart_message">Smart Shuffle enabled</string>
+    <string name="shuffle_mode_failed">Shuffle mode could not be changed.</string>
     <!-- Translators: Imperative action label for reset in the settings. -->
     <string name="reset">Reset</string>
     <!-- Translators: Content description of the icon button that restores a setting's default value. -->

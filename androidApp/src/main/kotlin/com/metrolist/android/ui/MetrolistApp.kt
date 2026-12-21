@@ -320,6 +320,7 @@ import com.metrolist.shared.ui.components.DISMISSED_ANCHOR
 import com.metrolist.shared.ui.components.DynamicNotificationPill
 import com.metrolist.shared.ui.components.EXPANDED_ANCHOR
 import com.metrolist.shared.ui.components.LocalDownloadedSongIds
+import com.metrolist.shared.ui.components.LocalShuffleControls
 import com.metrolist.shared.ui.components.PlaylistSaveFeedback
 import com.metrolist.shared.ui.components.PlaylistSnackbarHost
 import com.metrolist.shared.ui.components.PopupContent
@@ -327,6 +328,7 @@ import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.UnavailableSongSnackbar
 import com.metrolist.shared.ui.components.lyrics.LyricsTranslationSnackbar
 import com.metrolist.shared.ui.components.rememberBottomSheetState
+import com.metrolist.shared.ui.components.rememberShuffleControls
 import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayerHeight
 import com.metrolist.shared.ui.design.zentro.components.ZentroWordmark
 import com.metrolist.shared.ui.haptics.HapticEvent
@@ -967,6 +969,17 @@ fun MetrolistApp(
         // Stretch overscroll re-renders the whole list into an offscreen layer every frame at the edges.
         val overscrollFactory = LocalOverscrollFactory.current
 
+        val remoteShuffle by remember {
+            AndroidDeviceConnect.manager.remote.state
+                .map { it.sessionId != null }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(initialValue = AndroidDeviceConnect.manager.remote.isActive)
+        val shuffleControls =
+            if (remoteShuffle || usesDirectionalNavigation) {
+                null
+            } else {
+                rememberShuffleControls(playerConnection.shuffleMode, playerConnection::selectShuffleMode, snackbarHostState)
+            }
         var tvAppHasFocus by remember { mutableStateOf(false) }
         NavigationContentProvider(
             miniPlayerContentInset,
@@ -982,6 +995,7 @@ fun MetrolistApp(
             LocalDownloadedSongIds provides downloadedSongIds,
             LocalPlayerConnection provides playerConnection,
             LocalPlayerSession provides playerConnection,
+            LocalShuffleControls provides shuffleControls,
             LocalPlayerPlatform provides playerPlatform,
             LocalListenTogetherManager provides listenTogetherManager,
             LocalIsTv provides isAndroidTv,

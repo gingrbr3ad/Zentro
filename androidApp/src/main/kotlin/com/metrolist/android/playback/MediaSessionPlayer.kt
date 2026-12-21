@@ -708,7 +708,7 @@ class MediaSessionPlayer(
         if (action == DcPlaybackAction.SELECT) {
             if (remotePlaybackState?.value?.isConnected == true) return
             if (mediaItemIndex in musicPlayer.songQueue.value.indices) {
-                musicPlayer.skipToQueueItem(mediaItemIndex, position)
+                musicPlayer.skipToQueueItem(mediaItemIndex, position, directSelection = true)
             }
         } else if (remotePlaybackState?.value?.isConnected == true) {
             onRemoteSeek(position)
@@ -1054,7 +1054,7 @@ class MediaSessionPlayer(
         val index = musicPlayer.currentMediaItemIndex.value
         val lastIndex = musicPlayer.songQueue.value.lastIndex
         if (mode == Player.REPEAT_MODE_ALL && index == lastIndex && lastIndex >= 0) {
-            musicPlayer.skipToQueueItem(0, resumePlayback = musicPlayer.wantsPlayback)
+            musicPlayer.wrapQueue(musicPlayer.wantsPlayback) { repeatMode.value == Player.REPEAT_MODE_ALL }
         } else {
             musicPlayer.skipToNext()
         }
@@ -1063,7 +1063,11 @@ class MediaSessionPlayer(
     private fun seekToNextMediaItemInternal() {
         if (extendPlaylistBeforeSkip()) return
         getNextMediaItemIndex().takeUnless { it == C.INDEX_UNSET }?.let {
-            musicPlayer.skipToQueueItem(it, resumePlayback = musicPlayer.wantsPlayback)
+            if (it == 0 && repeatMode.value == Player.REPEAT_MODE_ALL) {
+                musicPlayer.wrapQueue(musicPlayer.wantsPlayback) { repeatMode.value == Player.REPEAT_MODE_ALL }
+            } else {
+                musicPlayer.skipToQueueItem(it, resumePlayback = musicPlayer.wantsPlayback)
+            }
         }
     }
 

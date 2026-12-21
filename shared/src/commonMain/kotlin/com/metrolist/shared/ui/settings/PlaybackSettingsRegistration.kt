@@ -14,11 +14,18 @@ package com.metrolist.shared.ui.settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
+import com.metrolist.shared.constants.DefaultShuffleModeKey
+import com.metrolist.shared.constants.RememberShuffleModeKey
+import com.metrolist.shared.constants.ShuffleArtistDiversityKey
+import com.metrolist.shared.constants.ShuffleAvoidRecentKey
+import com.metrolist.shared.constants.ShuffleDiscoveryIntervalKey
 import com.metrolist.shared.generated.resources.*
+import com.metrolist.shared.playback.shuffle.ShuffleMode
 import com.metrolist.shared.settings.KeepScreenOnMode
 import com.metrolist.shared.settings.LoudnessLevel
 import com.metrolist.shared.settings.ResumeOnOpenMode
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.ui.components.shuffleLabel
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.utils.formatPlaybackPitch
 import com.metrolist.shared.utils.formatPlaybackSpeed
@@ -27,6 +34,65 @@ import com.metrolist.shared.utils.semitonesToPlaybackPitch
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
+
+@Composable
+private fun SettingsPageRegistryBuilder.registerShuffleSettings() {
+    val settings = Settings.shared
+    group("shuffle", stringResource(Res.string.shuffle)) {
+        val modes = ShuffleMode.entries.filterNot { it == ShuffleMode.OFF }.map { SettingsChoice(it.name, it.shuffleLabel()) }
+        val default = settings.defaultShuffleMode.takeUnless { it == ShuffleMode.OFF } ?: ShuffleMode.INTELLIGENT
+        choice(
+            id = DefaultShuffleModeKey,
+            title = stringResource(Res.string.shuffle_default),
+            description =
+                stringResource(
+                    if (default ==
+                        ShuffleMode.SMART
+                    ) {
+                        Res.string.shuffle_smart_summary
+                    } else {
+                        Res.string.shuffle_default_summary
+                    },
+                ),
+            valueLabel = default.shuffleLabel(),
+            choices = modes,
+            selectedChoiceId = default.name,
+        ) {
+            settings.defaultShuffleMode = ShuffleMode.valueOf(it)
+            settings.lastShuffleMode = ShuffleMode.OFF
+        }
+        switch(
+            id = ShuffleAvoidRecentKey,
+            title = stringResource(Res.string.shuffle_avoid_recent),
+            description = stringResource(Res.string.shuffle_avoid_summary),
+            checked = settings.shuffleAvoidRecent,
+        ) { settings.shuffleAvoidRecent = it }
+        switch(
+            id = ShuffleArtistDiversityKey,
+            title = stringResource(Res.string.shuffle_artist_diversity),
+            description = stringResource(Res.string.shuffle_artist_summary),
+            checked = settings.shuffleArtistDiversity,
+        ) { settings.shuffleArtistDiversity = it }
+        val interval = settings.shuffleDiscoveryInterval.coerceIn(3, 5)
+        choice(
+            id = ShuffleDiscoveryIntervalKey,
+            title = stringResource(Res.string.shuffle_frequency),
+            description = stringResource(Res.string.shuffle_frequency_summary),
+            valueLabel = stringResource(Res.string.shuffle_frequency_value, interval),
+            choices = (3..5).map { SettingsChoice(it.toString(), stringResource(Res.string.shuffle_frequency_value, it)) },
+            selectedChoiceId = interval.toString(),
+        ) { settings.shuffleDiscoveryInterval = it.toInt() }
+        switch(
+            id = RememberShuffleModeKey,
+            title = stringResource(Res.string.shuffle_remember),
+            description = stringResource(Res.string.shuffle_remember_summary),
+            checked = settings.rememberShuffleMode,
+        ) {
+            settings.rememberShuffleMode = it
+            if (!it) settings.lastShuffleMode = ShuffleMode.OFF
+        }
+    }
+}
 
 @Composable
 internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSettingsHost) {
@@ -298,10 +364,14 @@ internal fun SettingsUiRegistryBuilder.registerPlaybackSettings(host: SharedSett
                 host.onSettingChanged(SettingsChangeEffect.AUDIO, null)
             }
         }
+        if (host.platform == SettingsPlatform.ANDROID) registerShuffleSettings()
         group("queue", stringResource(Res.string.queue)) {
             switch(
                 id = "legacyShuffle",
-                title = stringResource(Res.string.legacy_shuffle),
+                title =
+                    stringResource(
+                        if (host.platform == SettingsPlatform.ANDROID) Res.string.shuffle_legacy_remote else Res.string.legacy_shuffle,
+                    ),
                 description = stringResource(Res.string.legacy_shuffle_desc),
                 checked = settings.useLegacyShuffle,
             ) { settings.useLegacyShuffle = it }

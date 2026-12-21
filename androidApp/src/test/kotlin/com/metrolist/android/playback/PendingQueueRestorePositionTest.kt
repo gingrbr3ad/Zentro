@@ -1,5 +1,6 @@
 package com.metrolist.android.playback
 
+import androidx.media3.common.Player
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.MusicQueue
 import com.metrolist.shared.playback.MusicQueueEntry
@@ -8,6 +9,20 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class PendingQueueRestorePositionTest {
+    @Test
+    fun repeatOneKeepsTheRestoredDuplicateAndItsShuffledSuccessor() {
+        val songs = restoredQueue().items.value
+        val prior = MusicQueue().apply { setQueue(songs, shuffleOrder = intArrayOf(2, 0, 1)) }
+        val queue = MusicQueue().apply { restore(prior.snapshot()) }
+        val before = queue.snapshot()
+        val target = repeatedQueueIndex(Player.REPEAT_MODE_ONE, before.currentIndex, songs.lastIndex)
+        queue.skipTo(requireNotNull(target))
+        assertEquals(before, queue.snapshot())
+        assertEquals(emptyList<SongItem>(), upcomingPreCacheSongs(songs, 0, Player.REPEAT_MODE_ONE, false, 2))
+        queue.next()
+        assertEquals(0, queue.snapshot().originalIndices[queue.currentIndex.value])
+    }
+
     @Test
     fun playingAnotherOccurrenceDoesNotReuseTheRestoredPosition() {
         for (requested in listOf(0L, 7_000L)) {

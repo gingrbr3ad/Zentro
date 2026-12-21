@@ -5,6 +5,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.metrolist.shared.cast.CastState
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.playback.ListeningHistoryClock
+import com.metrolist.shared.playback.shuffle.qualifiesForShuffleHistory
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.utils.Logger
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,7 @@ internal class AndroidListeningHistory(
     private var listeningSongId: String? = null
     private var lastListeningSong: SongItem? = null
     private var listeningClock = ListeningHistoryClock(nowMs)
+    private val shufflePlays = linkedMapOf<String, Long>()
 
     // The outgoing song keeps its own session while it fades out under the promoted track.
     private var tailSong: SongItem? = null
@@ -52,6 +54,7 @@ internal class AndroidListeningHistory(
         enabled = value
         reportingEnabledState.value = value
         if (!value) {
+            shufflePlays.clear()
             tailSong = null
             tailClock = null
             listeningSongId = null
@@ -118,6 +121,7 @@ internal class AndroidListeningHistory(
 
     @Synchronized
     internal fun onHistoryPausedChanged(paused: Boolean) {
+        if (paused) shufflePlays.clear()
         listeningClock.update(enabled && listeningIsPlaying, paused)
         tailClock?.setHistoryPaused(paused)
     }
@@ -145,10 +149,28 @@ internal class AndroidListeningHistory(
         recordIfQualified(song, playTime)
     }
 
+    // Short tracks can qualify before the user's threshold for permanent history.
+    @Synchronized
+    fun shuffleSession(ids: Set<String>): Map<String, Long>? {
+        if (!enabled || Settings.shared.pauseListenHistory) return null
+        val recent = shufflePlays.filterKeys { it in ids }.toMutableMap()
+        lastListeningSong
+            ?.takeIf { it.id in ids && qualifiesForShuffleHistory(listeningClock.elapsedMs(), it.duration?.times(1000L)) }
+            ?.let { recent[it.id] = System.currentTimeMillis() }
+        return recent
+    }
+
     private fun recordIfQualified(
         song: SongItem?,
         playTime: Long,
     ) {
+        if (song != null && enabled && !Settings.shared.pauseListenHistory &&
+            qualifiesForShuffleHistory(playTime, song.duration?.times(1000L))
+        ) {
+            shufflePlays.remove(song.id)
+            shufflePlays[song.id] = System.currentTimeMillis()
+            if (shufflePlays.size > 10_000) shufflePlays.remove(shufflePlays.keys.first())
+        }
         if (song != null && enabled && !Settings.shared.pauseListenHistory && playTime >= Settings.shared.historyDuration * 1000L) {
             val previousWrite = pendingWrite
             pendingWrite =

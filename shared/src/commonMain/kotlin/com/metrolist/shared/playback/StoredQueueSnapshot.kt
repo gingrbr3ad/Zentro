@@ -27,6 +27,8 @@ object StoredQueueSnapshotSerializer : KSerializer<MusicQueueSnapshot> {
                 currentIndex = queue.currentIndex,
                 isShuffled = queue.isShuffled,
                 recommendationsSongsOnly = queue.recommendationsSongsOnly,
+                pinnedOriginalIndices = queue.pinnedOriginalIndices,
+                shufflePending = queue.shufflePending,
             ),
         )
     }
@@ -49,6 +51,8 @@ object StoredQueueSnapshotSerializer : KSerializer<MusicQueueSnapshot> {
             stored.isShuffled,
             stored.originalIndices,
             stored.recommendationsSongsOnly,
+            stored.pinnedOriginalIndices,
+            stored.shufflePending,
         )
     }
 }
@@ -64,10 +68,13 @@ private data class StoredQueueSnapshot(
     val recommendationsSongsOnly: Boolean = false,
     val displayedItems: List<SongItem> = emptyList(),
     val originalItems: List<SongItem> = emptyList(),
+    val pinnedOriginalIndices: Set<Int> = emptySet(),
+    val shufflePending: Boolean = false,
 )
 
 fun MusicQueueSnapshot.hasSameStructure(other: MusicQueueSnapshot): Boolean =
     isShuffled == other.isShuffled && recommendationsSongsOnly == other.recommendationsSongsOnly &&
+        pinnedOriginalIndices == other.pinnedOriginalIndices && shufflePending == other.shufflePending &&
         (displayedItems === other.displayedItems || displayedItems == other.displayedItems) &&
         (originalItems === other.originalItems || originalItems == other.originalItems) &&
         (originalIndices === other.originalIndices || originalIndices == other.originalIndices)

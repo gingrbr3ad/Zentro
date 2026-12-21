@@ -155,6 +155,7 @@ interface AndroidPlaybackPlayer {
         preparePlayback: Boolean = startPlaying,
         recommendationsSongsOnly: Boolean = false,
         castAutoplay: Boolean? = null,
+        shuffleOrder: IntArray? = null,
     )
 
     fun insertQueueItems(
@@ -217,9 +218,17 @@ interface AndroidPlaybackPlayer {
         positionMs: Long = 0L,
         resumePlayback: Boolean = true,
         backward: Boolean = false,
+        directSelection: Boolean = false,
     )
 
     fun toggleShuffle(preserveHistory: Boolean = true): Boolean
+
+    fun reshuffleUpcoming()
+
+    fun wrapQueue(
+        resumePlayback: Boolean,
+        stillRepeating: () -> Boolean,
+    )
 
     fun restoreShuffleMode(enabled: Boolean)
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -60,7 +61,9 @@ import com.metrolist.shared.settings.MiniPlayerType
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.ui.components.LiveBadge
+import com.metrolist.shared.ui.components.LocalShuffleControls
 import com.metrolist.shared.ui.components.PlayerPrimaryControls
+import com.metrolist.shared.ui.components.ShuffleModeButton
 import com.metrolist.shared.ui.components.sliders.PlaybackProgressSlider
 import com.metrolist.shared.ui.components.sliders.rememberPendingSeekPosition
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -156,12 +159,24 @@ internal fun DesktopMiniPlayerContent(
             ) {
                 val volumeSliderState = rememberSliderState(value = volume)
                 volumeSliderState.value = volume
-                IconButton(onClick = player::toggleShuffle, enabled = !isGuest, shapes = IconButtonDefaults.shapes()) {
-                    Icon(
-                        MetrolistIcons.Rounded.Shuffle,
-                        stringResource(Res.string.shuffle),
-                        tint = if (shuffled) MaterialTheme.colorScheme.primary else secondaryContentColor,
+                val controls = LocalShuffleControls.current
+                if (controls != null) {
+                    ShuffleModeButton(
+                        controls,
+                        shuffled,
+                        player::toggleShuffle,
+                        Modifier.size(48.dp),
+                        enabled = !isGuest,
+                        inactive = secondaryContentColor,
                     )
+                } else {
+                    IconButton(onClick = player::toggleShuffle, enabled = !isGuest, shapes = IconButtonDefaults.shapes()) {
+                        Icon(
+                            MetrolistIcons.Rounded.Shuffle,
+                            stringResource(Res.string.shuffle),
+                            tint = if (shuffled) MaterialTheme.colorScheme.primary else secondaryContentColor,
+                        )
+                    }
                 }
                 IconButton(onClick = player::cycleRepeatMode, enabled = !isGuest, shapes = IconButtonDefaults.shapes()) {
                     Icon(
