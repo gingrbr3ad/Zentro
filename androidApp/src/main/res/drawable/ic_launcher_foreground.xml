@@ -1,17 +1,35 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:height="108dp"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
-    android:viewportWidth="30.0"
-    android:viewportHeight="32.0">
+    android:height="108dp"
+    android:viewportWidth="1650"
+    android:viewportHeight="1650">
     <group
-        android:scaleX="0.47"
-        android:scaleY="0.5"
-        android:translateX="7.8"
-        android:translateY="8.0">
+        android:translateX="198"
+        android:translateY="198">
         <path
-            android:fillColor="#00000000"
-            android:pathData="M9.5,15.5L3.707,21.293C3.317,21.684 3.317,22.317 3.707,22.707L9.293,28.293C9.683,28.684 10.317,28.684 10.707,28.293L16.707,22.293C16.895,22.105 17,21.851 17,21.586V4.468C17,3.578 18.074,3.132 18.705,3.759L28,13"
-            android:strokeColor="@color/ic_launcher_glyph"
-            android:strokeWidth="5.0" />
+            android:pathData="M328,257 H925 C1002,257 1042,348 988,412 L957,448 Q950,455 942,450 Q938,447 938,438 V416 C938,405 923,405 923,416 V480 C923,501 891,501 891,480 V437 C891,425 873,425 873,437 V526 C873,548 840,548 840,526 V462 Q840,455 843,450 C834,441 820,445 820,459 V478 Q824,481 824,488 V572 C824,597 786,597 786,572 V488 Q786,479 794,475 C783,465 770,472 770,485 V515 Q753,507 737,514 Q733,489 714,502 Q695,494 676,504 Q671,479 648,471 V465 L675,432 Q678,428 673,428 H328 A85.5,85.5 0,0 1,328,257 Z
+                M449,669.5 a19.5,19.5 0,0 1,39,0 v112 a19.5,19.5 0,0 1,-39,0 Z
+                M502,619 a21,21 0,0 1,42,0 v125 a21,21 0,0 1,-42,0 Z
+                M557,561.5 a22.5,22.5 0,0 1,45,0 v221 a22.5,22.5 0,0 1,-45,0 Z
+                M615,508.5 a22.5,22.5 0,0 1,45,0 v220 a22.5,22.5 0,0 1,-45,0 Z
+                M674,538 a22,22 0,0 1,44,0 v135 a22,22 0,0 1,-44,0 Z
+                M731,547.5 a20.5,20.5 0,0 1,41,0 v74 a20.5,20.5 0,0 1,-41,0 Z
+                M435,718 V822 Q435,826 439,826 H926 A86.5,86.5 0,0 1,926,999 H329 C252,999 214,909 266,848 L280,831 Q293,815 299,834 V872 C299,880 311,880 311,872 V800 C311,781 340,781 340,800 V856 C340,864 353,864 353,856 V760 C353,738 386,738 386,760 V835 C386,843 399,843 399,835 V718 C399,693 435,693 435,718 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="627"
+                    android:startY="257"
+                    android:endX="627"
+                    android:endY="999"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#B200F9" />
+                    <item android:offset="0.24" android:color="#913FF9" />
+                    <item android:offset="0.48" android:color="#7185FA" />
+                    <item android:offset="0.76" android:color="#56C9FC" />
+                    <item android:offset="1" android:color="#3DFAFC" />
+                </gradient>
+            </aapt:attr>
+        </path>
     </group>
 </vector>
