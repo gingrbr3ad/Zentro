@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.metrolist.shared.ui.design.zentro.player.IslandArtworkTransition
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.player.LocalPlayerArtworkHandoff
 import com.metrolist.shared.ui.player.PlayerArtworkHandoff
@@ -211,7 +212,11 @@ fun BottomSheet(
 ) {
     val density = LocalDensity.current
     val container = remember(morphCollapsedContainer) { if (morphCollapsedContainer) PlayerSheetContainerState() else null }
-    val artworkHandoff = remember(morphCollapsedContainer) { if (morphCollapsedContainer) PlayerArtworkHandoff() else null }
+    val artworkHandoff =
+        remember(container, state) {
+            container?.let { PlayerArtworkHandoff(IslandArtworkTransition(it) { state.progress }) }
+        }
+    val transition = artworkHandoff?.transition
     val outlineCache = remember { PlayerSheetOutlineCache() }
     val motionScheme = MaterialTheme.motionScheme
     val motion = remember(motionScheme) { PlayerSheetMotion(motionScheme) }
@@ -363,6 +368,7 @@ fun BottomSheet(
                     }
                     // The graphicsLayer above already clips to this outline; clipping again doubles the path mask cost.
                     drawContent()
+                    transition?.run { this@drawWithContent.paint() }
                     if (style?.border != null && bounds != null && progress < 1f) {
                         drawOutline(outline, style.border.brush, alpha = 1f - progress, style = Stroke(style.border.width.toPx() * 2f))
                     }
@@ -379,7 +385,9 @@ fun BottomSheet(
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
                             layout(placeable.width, placeable.height) {
-                                if (!state.isCollapsed && !state.isDismissed && expandedAlpha(state.progress) > 0f) {
+                                if (!state.isCollapsed && !state.isDismissed &&
+                                    (expandedAlpha(state.progress) > 0f || transition?.source != null)
+                                ) {
                                     placeable.placeRelative(0, 0)
                                 }
                             }

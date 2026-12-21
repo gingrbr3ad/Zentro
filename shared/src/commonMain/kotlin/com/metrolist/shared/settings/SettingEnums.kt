@@ -76,6 +76,7 @@ enum class PlayerBackgroundStyle {
     GRADIENT,
     ANIMATED_GRADIENT,
     LIQUID,
+    AURA,
 }
 
 enum class ThemePaletteStyle {

@@ -33,6 +33,7 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 object QuickFontManager {
+    const val JAKARTA_ID = "plus_jakarta_sans"
     const val GOOGLE_SANS_ID = "google_sans"
     const val LATO_ID = "lato"
     const val ROBOTO_ID = "roboto"

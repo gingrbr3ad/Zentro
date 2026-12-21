@@ -18,6 +18,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.metrolist.shared.generated.resources.*
+import com.metrolist.shared.generated.resources.zentro_aura
 import com.metrolist.shared.settings.AndroidRefreshRateMode
 import com.metrolist.shared.settings.AnimatedCoverResolution
 import com.metrolist.shared.settings.AppLayout
@@ -37,6 +38,7 @@ import com.metrolist.shared.settings.desktopDefaultOpenTabs
 import com.metrolist.shared.settings.isDesktopMac
 import com.metrolist.shared.settings.normalizeDefaultOpenTab
 import com.metrolist.shared.settings.updateDefaultOpenTab
+import com.metrolist.shared.settings.useZentroThemeDefaults
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
@@ -63,7 +65,7 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
             ),
             SettingsChoice(
                 ThemeMode.PURE_BLACK.name,
-                stringResource(Res.string.pure_black),
+                stringResource(if (host.platform == SettingsPlatform.ANDROID) Res.string.zentro_amoled else Res.string.pure_black),
                 preview = { ThemeModePreview(ThemeMode.PURE_BLACK) },
             ),
         )
@@ -662,6 +664,9 @@ internal fun SettingsUiRegistryBuilder.registerAppearanceSettings(host: SharedSe
         val selectedPlayerType = settings.playerType
         val playerBackgroundChoices =
             buildList {
+                if (useZentroThemeDefaults || settings.playerBackgroundStyle == PlayerBackgroundStyle.AURA) {
+                    add(SettingsChoice(PlayerBackgroundStyle.AURA.name, stringResource(Res.string.zentro_aura)))
+                }
                 add(SettingsChoice(PlayerBackgroundStyle.BLURRED_ARTWORK.name, stringResource(Res.string.blurred_artwork)))
                 add(SettingsChoice(PlayerBackgroundStyle.SOLID.name, stringResource(Res.string.settings_solid)))
                 add(SettingsChoice(PlayerBackgroundStyle.GRADIENT.name, stringResource(Res.string.gradient)))

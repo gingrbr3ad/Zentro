@@ -32,6 +32,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Dp
+import com.metrolist.shared.settings.useZentroThemeDefaults
+import com.metrolist.shared.ui.theme.rememberReducedMotion
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalNavSharedTransitionScope = staticCompositionLocalOf<SharedTransitionScope?> { null }
@@ -93,7 +95,8 @@ class NavigationMotion internal constructor(
 fun rememberNavigationMotion(): NavigationMotion {
     val scheme = MaterialTheme.motionScheme
     val scale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    return remember(scheme, scale) { NavigationMotion(scheme, scale > 0f) }
+    val enabled = scale > 0f && (!useZentroThemeDefaults || !rememberReducedMotion())
+    return remember(scheme, enabled) { NavigationMotion(scheme, enabled) }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)

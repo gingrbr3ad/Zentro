@@ -48,6 +48,7 @@ internal val navigationSavedStateConfiguration =
                 polymorphic(NavKey::class) {
                     subclass(Screen::class, screenSerializer)
                     subclass(Screen.Home::class, Screen.Home.serializer())
+                    subclass(Screen.Explore::class, Screen.Explore.serializer())
                     subclass(Screen.Library::class, Screen.Library.serializer())
                     subclass(Screen.Search::class, Screen.Search.serializer())
                     subclass(Screen.EasterEgg::class, Screen.EasterEgg.serializer())

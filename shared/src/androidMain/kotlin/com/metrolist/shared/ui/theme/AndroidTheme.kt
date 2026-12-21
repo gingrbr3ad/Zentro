@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalLocaleList
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.intl.Locale
 import androidx.compose.ui.text.intl.LocaleList
+import com.metrolist.shared.settings.Settings
 import android.os.LocaleList as AndroidLocaleList
 
 @Composable
@@ -51,9 +52,17 @@ actual class ThemeColorExtractor {
                 bitmap
             }
         try {
-            val pixels = IntArray(source.width * source.height)
-            source.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-            return selectArtworkSeedColor(source.width, source.height) { x, y -> pixels[y * source.width + x] }
+            // The sampler visits pixels in row order and skips rows on large covers.
+            val width = source.width
+            val row = IntArray(width)
+            var lastRow = -1
+            return selectArtworkSeedColor(width, source.height) { x, y ->
+                if (y != lastRow) {
+                    source.getPixels(row, 0, width, 0, y, width, 1)
+                    lastRow = y
+                }
+                row[x]
+            }
         } finally {
             if (source !== bitmap) source.recycle()
         }
@@ -63,4 +72,4 @@ actual class ThemeColorExtractor {
 }
 
 @Composable
-internal actual fun rememberReducedMotion(): Boolean = false
+internal actual fun rememberReducedMotion(): Boolean = Settings.shared.zentroReducedMotion || Settings.shared.zentroLightweight

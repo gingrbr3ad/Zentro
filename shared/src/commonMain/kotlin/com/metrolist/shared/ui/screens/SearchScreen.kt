@@ -36,6 +36,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBarDefaults
@@ -60,6 +61,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -86,6 +88,8 @@ import com.metrolist.shared.playback.fromPlaylist
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.DropdownMenu
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.loadMediaItemSongs
 import com.metrolist.shared.ui.navigation.AdaptiveWidthBreakpoint
@@ -163,6 +167,7 @@ fun SearchScreen(
     showSearchBar: Boolean = true,
     searchBarEndPadding: Dp = 0.dp,
     onAlbumPlay: ((AlbumItem) -> Unit)? = null,
+    onExplore: (() -> Unit)? = null,
 ) {
     val query = uiState.query
     val isQuerySubmitted = uiState.isQuerySubmitted
@@ -211,6 +216,7 @@ fun SearchScreen(
                 }
 
                 SearchContent(
+                    onExplore = onExplore,
                     uiState = uiState,
                     text = text.contentText,
                     onItemClick = {
@@ -273,6 +279,13 @@ fun SearchBar(
     onRemoveHistoryItem: (String) -> Unit = {},
 ) {
     val isTv = LocalIsTv.current
+    val zentro = useZentroBrowse()
+    val fieldColor =
+        if (zentro) {
+            lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primary, if (query.isBlank()) 0.04f else 0.10f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
     val textFieldState = rememberTextFieldState(initialText = query)
     val searchBarState = rememberSearchBarState(initialValue = SearchBarValue.Expanded)
     val currentQuery by rememberUpdatedState(query)
@@ -309,10 +322,10 @@ fun SearchBar(
         if (!isWide && !isTv) {
             val searchBarColors =
                 SearchBarDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = fieldColor,
                 )
             Surface(
-                shape = SearchBarDefaults.inputFieldShape,
+                shape = if (zentro) ZentroShapes.artwork else SearchBarDefaults.inputFieldShape,
                 content = {
                     SearchBarDefaults.InputField(
                         textFieldState = textFieldState,
@@ -336,6 +349,7 @@ fun SearchBar(
                                 Icon(
                                     imageVector = MetrolistIcons.Default.Search,
                                     contentDescription = null,
+                                    tint = if (zentro) MaterialTheme.colorScheme.primary else LocalContentColor.current,
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
@@ -368,7 +382,7 @@ fun SearchBar(
                 shadowElevation = 0.dp,
             )
         } else {
-            val barHeight = if (isTv) 48.dp else 40.dp
+            val barHeight = if (isTv || zentro) 48.dp else 40.dp
             val iconSize = 18.dp
             val fontSize = 14.sp
 
@@ -377,7 +391,7 @@ fun SearchBar(
                     Modifier
                         .fillMaxWidth()
                         .height(barHeight)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                        .background(fieldColor, if (zentro) ZentroShapes.artwork else CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(

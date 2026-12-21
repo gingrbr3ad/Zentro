@@ -133,6 +133,7 @@ import com.metrolist.shared.generated.resources.pause_track_by_artist
 import com.metrolist.shared.generated.resources.play
 import com.metrolist.shared.generated.resources.play_track_by_artist
 import com.metrolist.shared.generated.resources.queue
+import com.metrolist.shared.generated.resources.queue_current_position
 import com.metrolist.shared.generated.resources.queue_loading
 import com.metrolist.shared.generated.resources.queue_move_hint
 import com.metrolist.shared.generated.resources.queue_select_hint
@@ -156,6 +157,7 @@ import com.metrolist.shared.playback.QueueRemoval
 import com.metrolist.shared.playback.SleepTimerState
 import com.metrolist.shared.settings.AiSongLabels
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.settings.useZentroThemeDefaults
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.AiBadge
 import com.metrolist.shared.ui.components.ChipShelf
@@ -170,6 +172,11 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.isAiLabeled
 import com.metrolist.shared.ui.components.rememberArtworkShapeRotation
 import com.metrolist.shared.ui.components.squareArtworkSlot
+import com.metrolist.shared.ui.design.zentro.components.ZentroSectionHeader
+import com.metrolist.shared.ui.design.zentro.player.ZentroQueueJump
+import com.metrolist.shared.ui.design.zentro.player.ZentroQueuePlaybackOverlay
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
+import com.metrolist.shared.ui.design.zentro.theme.ZentroSpacing
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -415,6 +422,7 @@ fun QueueScreen(
     var draggingEntryKey by remember { mutableStateOf<Long?>(null) }
     val isUnlocked = !Settings.shared.isQueueLocked
     val isTv = LocalIsTv.current
+    val zentro = useZentroThemeDefaults && !isTv && !isDesktopPanel
     val swipeToRemoveWhenLocked = !isDesktopPanel && !isTv && Settings.shared.swipeToRemoveFromQueue
     val queueFocusRequester = remember { FocusRequester() }
     var tvMovement by remember { mutableStateOf(TvQueueMovement()) }
@@ -555,6 +563,8 @@ fun QueueScreen(
                     shape =
                         if (isDesktopPanel) {
                             RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+                        } else if (zentro) {
+                            ZentroShapes.artwork
                         } else {
                             queueItemShape
                         },
@@ -575,6 +585,9 @@ fun QueueScreen(
                         Settings.shared.isQueueLocked = !unlocked
                     },
                     actions = {
+                        if (zentro && currentListIndex >= 0) {
+                            ZentroQueueJump(lazyListState, currentListIndex)
+                        }
                         headerActions()
                         if (isTv) {
                             IconButton(
@@ -690,7 +703,17 @@ fun QueueScreen(
                     ) {
                         if (queueHeadingCount > 0) {
                             item(key = "queue-heading", contentType = "heading") {
-                                QueueSectionHeading(stringResource(Res.string.queue))
+                                val position = currentListIndex - queueHeadingCount
+                                QueueSectionHeading(
+                                    text = stringResource(Res.string.queue),
+                                    zentro = zentro,
+                                    detail =
+                                        if (zentro && position in state.tracks.indices) {
+                                            stringResource(Res.string.queue_current_position, position + 1, state.tracks.size)
+                                        } else {
+                                            null
+                                        },
+                                )
                             }
                         }
                         itemsIndexed(
@@ -744,6 +767,7 @@ fun QueueScreen(
                                 ) {
                                     TrackItem(
                                         track = track,
+                                        zentro = zentro,
                                         isActive = isActive,
                                         isPlaying = isActive && state.isPlaying,
                                         currentDuration = state.currentDuration.takeIf { isActive },
@@ -849,7 +873,7 @@ fun QueueScreen(
                                 Spacer(modifier = Modifier.height(3.dp))
                             }
                             item(key = "suggested-heading", contentType = "heading") {
-                                QueueSectionHeading(stringResource(Res.string.suggested_tracks))
+                                QueueSectionHeading(stringResource(Res.string.suggested_tracks), zentro)
                             }
                             items(
                                 items = state.suggestedTracks,
@@ -871,6 +895,7 @@ fun QueueScreen(
                                     ) {
                                         TrackItem(
                                             track = track,
+                                            zentro = zentro,
                                             isActive = isActive,
                                             isPlaying = isActive && state.isPlaying,
                                             currentDuration = state.currentDuration.takeIf { isActive },
@@ -948,7 +973,22 @@ fun QueueScreen(
 }
 
 @Composable
-private fun QueueSectionHeading(text: String) {
+private fun QueueSectionHeading(
+    text: String,
+    zentro: Boolean,
+    detail: String? = null,
+) {
+    if (zentro) {
+        ZentroSectionHeader(
+            title = text,
+            modifier = Modifier.padding(ZentroSpacing.gap),
+        ) {
+            if (detail != null) {
+                Text(detail, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        return
+    }
     Text(
         text = text,
         style =
@@ -1340,6 +1380,7 @@ private fun QueueTrackSwipeToDismissBox(
 @Composable
 private fun TrackItem(
     track: QueueTrack,
+    zentro: Boolean,
     isActive: Boolean,
     isPlaying: Boolean,
     currentDuration: Long?,
@@ -1365,7 +1406,7 @@ private fun TrackItem(
     val isHovered by interactionSource.collectIsHoveredAsState()
     val highlightProgress =
         animateFloatAsState(
-            targetValue = if (isActive) 1f else 0f,
+            targetValue = if (isActive && !zentro) 1f else 0f,
             animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
             label = "queueCurrentShape",
         ).value.coerceIn(0f, 1f)
@@ -1385,9 +1426,9 @@ private fun TrackItem(
                 },
             )
         }
-    val artworkShape = animatedCurrentSongArtworkShape(isActive, RoundedCornerShape(6.dp))
+    val artworkShape = if (zentro) ZentroShapes.compact else animatedCurrentSongArtworkShape(isActive, RoundedCornerShape(6.dp))
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
-    val motionEnabled = isActive && motionScale > 0f && !rememberReducedMotion()
+    val motionEnabled = !zentro && isActive && motionScale > 0f && !rememberReducedMotion()
     val artworkRotation = rememberArtworkShapeRotation(spinning = isPlaying, motionEnabled = motionEnabled)
     val contextMenu = rememberCursorContextMenuState()
     LaunchedEffect(contextMenu.expanded) {
@@ -1417,7 +1458,7 @@ private fun TrackItem(
                 ) {
                     MaterialTheme.colorScheme.primaryContainer
                 } else {
-                    MaterialTheme.colorScheme.surfaceContainer
+                    if (zentro) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
                 },
             content = if (isSelected || isMoving) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
             subtitle =
@@ -1484,7 +1525,7 @@ private fun TrackItem(
             Box(
                 modifier =
                     Modifier
-                        .squareArtworkSlot(44.dp, if (isActive) 1f else track.thumbnailAspectRatio)
+                        .squareArtworkSlot(if (zentro) 48.dp else 44.dp, if (isActive) 1f else track.thumbnailAspectRatio)
                         .graphicsLayer { rotationZ = artworkRotation.value }
                         .clip(artworkShape)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest),
@@ -1513,9 +1554,12 @@ private fun TrackItem(
                         )
                     }
                 }
+                if (zentro && isActive && !showSelectionCheckbox) {
+                    ZentroQueuePlaybackOverlay(isPlaying)
+                }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(if (zentro) 12.dp else 10.dp))
 
             Column(
                 modifier = Modifier.weight(1f),

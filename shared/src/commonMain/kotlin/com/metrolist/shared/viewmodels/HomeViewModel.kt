@@ -252,6 +252,7 @@ class HomeViewModel(
     private val database: MusicDatabase,
     private val scope: CoroutineScope,
     var likedSongsName: String,
+    private val hasExploreTab: Boolean = false,
 ) {
     val shelfCache = HomeShelfCache()
 
@@ -788,7 +789,7 @@ class HomeViewModel(
                         val exploreSectionsDeferred =
                             async {
                                 homeRequestResult("explore") {
-                                    if (!isFiltered && !signedIn) {
+                                    if (!isFiltered && (!signedIn || hasExploreTab)) {
                                         GlobalYouTubeRepository.instance
                                             .getHomePageData(browseId = "FEmusic_explore")
                                             .sections
@@ -894,7 +895,9 @@ class HomeViewModel(
                             HOME_LOG_TAG,
                             "primary home content published elapsedMs=${loadStartedAt.elapsedNow().inWholeMilliseconds}",
                         )
-                        val exploreSections = exploreSectionsDeferred.await().getOrDefault(emptyList())
+                        val discoveryFeed = exploreSectionsDeferred.await().getOrDefault(emptyList())
+                        // Signed-in Home already has its own personalized shelves.
+                        val exploreSections = if (signedIn) emptyList() else discoveryFeed
                         val youtubeMusicEditorialPlaylists =
                             (
                                 findSectionsByBrowseId(exploreSections, "FEmusic_community")
@@ -918,7 +921,7 @@ class HomeViewModel(
                             authenticatedSpeedDialSectionsDeferred.await().getOrDefault(emptyList()).ifEmpty { rawHomeSections }
                         val localSongMetadata =
                             loadLocalSongMetadata(
-                                sections = rawHomeSections + exploreSections + rawSpeedDialSections,
+                                sections = rawHomeSections + discoveryFeed + rawSpeedDialSections,
                                 fallbackSongs = localQuickPicks + localForgottenFavorites + localKeepListening,
                             )
                         if (generation != contentLoadGeneration ||
@@ -928,11 +931,11 @@ class HomeViewModel(
                         }
                         val homeSections = rawHomeSections.withLocalSongMetadata(localSongMetadata)
                         val discoverySections =
-                            exploreSections
+                            discoveryFeed
                                 .withLocalSongMetadata(localSongMetadata)
                                 .withoutNonMusicalVideos()
                         val rawCombined =
-                            (homeSections + discoverySections)
+                            (if (signedIn) homeSections else homeSections + discoverySections)
                                 .withoutNonMusicalVideos()
                         val userPlaylistIds = userPlaylists.map { it.id.removePrefix("VL") }.toSet()
                         val sections = mergeAndDeduplicateHomeSections(rawCombined, userPlaylistIds)
@@ -1417,7 +1420,11 @@ class HomeViewModel(
                 signedIn = AuthManager().isLoggedIn,
                 isFiltered = isFilteredHome(state.selectedChip?.params, state.selectedChip?.browseId ?: "FEmusic_home"),
                 continuation = state.continuation,
-                loadExplore = { GlobalYouTubeRepository.instance.getHomePageData(browseId = "FEmusic_explore").sections },
+                loadExplore = {
+                    state.discoverySections.ifEmpty {
+                        GlobalYouTubeRepository.instance.getHomePageData(browseId = "FEmusic_explore").sections
+                    }
+                },
             )
         val moods = completed.drop(sections.size)
         if (moods.isEmpty() || generation != contentLoadGeneration ||

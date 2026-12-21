@@ -6,12 +6,18 @@
 package com.metrolist.android.ui.theme
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import com.metrolist.android.R
 import com.metrolist.android.utils.AppFontManager
 import com.metrolist.android.utils.QuickFontManager
 import com.metrolist.shared.settings.FontOption
@@ -51,6 +57,23 @@ fun getAppTypography(): Typography {
     )
 }
 
+@OptIn(ExperimentalTextApi::class)
+private val jakartaFamily by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        FontFamily(
+            listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold, FontWeight.ExtraBold).map { weight ->
+                Font(
+                    resId = R.font.plus_jakarta_sans,
+                    weight = weight,
+                    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
+                )
+            },
+        )
+    } else {
+        FontFamily(Font(R.font.plus_jakarta_sans))
+    }
+}
+
 private fun resolveFontFamily(
     context: Context,
     appFont: FontOption,
@@ -58,6 +81,10 @@ private fun resolveFontFamily(
     activeFontId: String,
 ): FontFamily {
     when (activeFontId) {
+        QuickFontManager.JAKARTA_ID -> {
+            return jakartaFamily
+        }
+
         QuickFontManager.SYSTEM_ID -> {
             return FontFamily.Default
         }
@@ -84,5 +111,5 @@ private fun resolveFontFamily(
         if (customFont != FontFamily.Default) return customFont
     }
 
-    return FontFamily.Default
+    return jakartaFamily
 }

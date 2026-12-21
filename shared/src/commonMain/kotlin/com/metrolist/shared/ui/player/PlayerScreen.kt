@@ -207,6 +207,7 @@ import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.PlayerThumbnailStyle
 import com.metrolist.shared.settings.PlayerType
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.settings.useZentroThemeDefaults
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.LocalPlayerImmersiveMode
 import com.metrolist.shared.ui.components.BlurredArtworkBackground
@@ -261,6 +262,11 @@ import com.metrolist.shared.ui.components.rememberBottomSheetState
 import com.metrolist.shared.ui.components.rememberTrackMarquee
 import com.metrolist.shared.ui.components.sheetBackContent
 import com.metrolist.shared.ui.components.usesAdaptiveMonochromePlayerControls
+import com.metrolist.shared.ui.design.zentro.player.ZentroAura
+import com.metrolist.shared.ui.design.zentro.player.islandArtworkTarget
+import com.metrolist.shared.ui.design.zentro.player.zentroCover
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -1105,6 +1111,8 @@ fun PlayerScreen(
             (bottomSheetState.isExpanded && (isImmersive || uiState.isLyricsExpanded))
 
     val playerType = Settings.shared.playerType
+    val zentroPlayer = useZentroThemeDefaults && !isTv && playerType == PlayerType.MODERN
+    val playerMotion = !zentroPlayer || ZentroMotion.enabled()
     // Opt-in layout that moves the top bar actions into the bottom controls.
     val playerActionsAtBottom = Settings.shared.playerActionsAtBottom && playerType != PlayerType.CLASSIC
     val usesFullscreenThumbnail = playerThumbnailStyle == PlayerThumbnailStyle.FULLSCREEN
@@ -1267,6 +1275,7 @@ fun PlayerScreen(
 
     val backgroundColor =
         when (playerBackground) {
+            PlayerBackgroundStyle.AURA,
             PlayerBackgroundStyle.BLURRED_ARTWORK,
             PlayerBackgroundStyle.GRADIENT,
             PlayerBackgroundStyle.ANIMATED_GRADIENT,
@@ -1293,7 +1302,7 @@ fun PlayerScreen(
             }
         }
 
-    val albumArtShape = PlayerArtworkShape
+    val albumArtShape = if (zentroPlayer) ZentroShapes.album else PlayerArtworkShape
     val smallAlbumArtShape = if (isTv) albumArtShape else ComponentShapes.SmallThumbnailShape
     val albumArtBoundsTransform =
         remember(allowArtworkExpansion) {
@@ -1377,6 +1386,7 @@ fun PlayerScreen(
 
                             PlayerBackgroundStyle.LIQUID -> if (playerColorScheme.surface.luminance() >= 0.5f) Color.Black else Color.White
 
+                            PlayerBackgroundStyle.AURA,
                             PlayerBackgroundStyle.GRADIENT,
                             PlayerBackgroundStyle.ANIMATED_GRADIENT,
                             -> Color.White
@@ -1665,7 +1675,12 @@ fun PlayerScreen(
 
                     if (isPlayerContentVisible && !isFullscreen) {
                         Box(Modifier.fillMaxSize()) {
-                            if (playerBackground == PlayerBackgroundStyle.BLURRED_ARTWORK && currentSong?.displayThumbnail != null) {
+                            if (playerBackground == PlayerBackgroundStyle.AURA) {
+                                ZentroAura(
+                                    highlight = gradientColors.firstOrNull(),
+                                    reflected = uiState.dominantColor.takeIf { gradientColors.isNotEmpty() },
+                                )
+                            } else if (playerBackground == PlayerBackgroundStyle.BLURRED_ARTWORK && currentSong?.displayThumbnail != null) {
                                 PlayerBackgroundArtwork(currentSong.displayThumbnail!!, artworkCrossfade) { backgroundUrl ->
                                     PlayerBlurredArtworkBackground(
                                         thumbnailUrl = backgroundUrl,
@@ -2352,6 +2367,18 @@ fun PlayerScreen(
                                                         }
                                                     }
 
+                                                    if (zentroPlayer && !showVideoButton) {
+                                                        Text(
+                                                            text =
+                                                                uiState.queueTitle?.takeIf { it.isNotBlank() }
+                                                                    ?: stringResource(Res.string.now_playing),
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            color = textBackgroundColor,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.padding(horizontal = 96.dp),
+                                                        )
+                                                    }
                                                     if (!showVideoButton && playerType == PlayerType.CLASSIC) {
                                                         Column(
                                                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -2412,7 +2439,7 @@ fun PlayerScreen(
 
                                                     Row(
                                                         modifier = Modifier.align(Alignment.CenterEnd),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(if (zentroPlayer) 12.dp else 8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
                                                         if (!isTv && !isListenTogetherGuest && platform.supportsCasting &&
@@ -2461,6 +2488,22 @@ fun PlayerScreen(
                                                                         },
                                                                     contentDescription = stringResource(Res.string.cast),
                                                                     modifier = Modifier.size(20.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        if (zentroPlayer && (!showVideoButton || screenWidth >= 360.dp)) {
+                                                            FilledIconButton(
+                                                                onClick = { showPlayerMenu = true },
+                                                                colors =
+                                                                    IconButtonDefaults.filledIconButtonColors(
+                                                                        containerColor = topActionContainerColor,
+                                                                        contentColor = topActionContentColor,
+                                                                    ),
+                                                                modifier = Modifier.size(36.dp),
+                                                            ) {
+                                                                Icon(
+                                                                    MetrolistIcons.Default.MoreHoriz,
+                                                                    stringResource(Res.string.more_options),
                                                                 )
                                                             }
                                                         }
@@ -2647,7 +2690,9 @@ fun PlayerScreen(
                                                             Box(
                                                                 modifier =
                                                                     Modifier
-                                                                        .sharedElement(
+                                                                        .then(
+                                                                            if (zentroPlayer) Modifier.zentroCover(isPlaying) else Modifier,
+                                                                        ).sharedElement(
                                                                             sharedContentState =
                                                                                 rememberSharedContentState(
                                                                                     ALBUM_ART_SHARED_KEY,
@@ -2659,12 +2704,19 @@ fun PlayerScreen(
                                                                         .clip(albumArtShape),
                                                             ) {
                                                                 CrossfadeArtwork(
-                                                                    animate = LocalPlayerContentActive.current,
+                                                                    animate = LocalPlayerContentActive.current && playerMotion,
                                                                     currentUrl = currentSong.displayThumbnail,
                                                                     nextUrl = crossfadeNextArtworkUrl,
                                                                     progress = artworkCrossfadeProgress,
                                                                     contentDescription = stringResource(Res.string.album_art),
-                                                                    modifier = Modifier.fillMaxSize(),
+                                                                    modifier =
+                                                                        Modifier.fillMaxSize().islandArtworkTarget(
+                                                                            if (zentroPlayer) {
+                                                                                ZentroShapes.albumRadius
+                                                                            } else {
+                                                                                PlayerArtworkCornerRadius
+                                                                            },
+                                                                        ),
                                                                     contentScale = ContentScale.Crop,
                                                                 )
                                                                 if (!uiState.isLyricsVisible) artworkOverlay(Modifier.fillMaxSize())
@@ -3149,9 +3201,12 @@ fun PlayerScreen(
                                                             hapticManager.perform(HapticEvent.PRESS)
                                                             viewModel.nextTrack()
                                                         },
-                                                        showLabels = true,
-                                                        sideButtonContainerColor = sideButtonContainerColor,
-                                                        sideButtonContentColor = sideButtonContentColor,
+                                                        showLabels = !zentroPlayer,
+                                                        zentro = zentroPlayer,
+                                                        sideButtonContainerColor =
+                                                            if (zentroPlayer) Color.Transparent else sideButtonContainerColor,
+                                                        sideButtonContentColor =
+                                                            if (zentroPlayer) textBackgroundColor else sideButtonContentColor,
                                                         useRoundedRect = Settings.shared.useRoundedRectPlayButton,
                                                         modifier = Modifier.fillMaxWidth(),
                                                         buttonHeight = primaryControlSize,

@@ -49,6 +49,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.edit_playlist
 import com.metrolist.shared.model.PlaylistItem
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.playback.retainPlaybackKeyFocus
 import com.metrolist.shared.utils.highResolutionArtworkUrl
@@ -73,6 +74,7 @@ fun PlaylistHeader(
     actions: @Composable (() -> Unit)? = null,
 ) {
     CollectionHeader(
+        artworkUrl = playlist?.customThumbnail ?: previewThumbnail ?: playlist?.thumbnail ?: playlist?.artworkThumbnails?.firstOrNull(),
         isWide = isWide,
         isMedium = isMedium,
         modifier = modifier,
@@ -90,7 +92,7 @@ fun PlaylistHeader(
     ) {
         PlaylistTitleAndDescription(
             playlist,
-            MaterialTheme.typography.headlineMediumEmphasized,
+            if (useZentroBrowse()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMediumEmphasized,
             onEdit,
             songCountLabel,
             onAuthorClick,
@@ -186,7 +188,7 @@ private fun PlaylistTitleAndDescription(
                 }
                 Text(
                     text = author,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = if (useZentroBrowse()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

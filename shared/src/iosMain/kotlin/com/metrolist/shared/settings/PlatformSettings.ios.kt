@@ -12,3 +12,5 @@ internal actual fun defaultMultiplatformSettings(): MultiplatformSettings {
 internal actual fun defaultMinimizeToTrayOnClose(): Boolean = false
 
 internal actual fun isDesktopMac(): Boolean = false
+
+internal actual val useZentroThemeDefaults: Boolean = false

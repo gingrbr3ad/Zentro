@@ -83,6 +83,7 @@ import com.metrolist.shared.generated.resources.app_font_downloading
 import com.metrolist.shared.generated.resources.app_font_import_custom
 import com.metrolist.shared.generated.resources.app_font_installed
 import com.metrolist.shared.generated.resources.app_font_invalid
+import com.metrolist.shared.generated.resources.app_font_plus_jakarta_sans
 import com.metrolist.shared.generated.resources.app_font_reset
 import com.metrolist.shared.generated.resources.app_font_reset_confirm
 import com.metrolist.shared.generated.resources.app_font_reset_description
@@ -126,6 +127,7 @@ import com.metrolist.shared.settings.Settings as SharedPreferences
 
 @Composable
 fun SettingsScreen(
+    onOpenAccount: () -> Unit,
     onNavigateBack: () -> Unit,
     onNavigateToDownloads: () -> Unit,
     onNavigateToArtist: (String) -> Unit = {},
@@ -236,6 +238,22 @@ fun SettingsScreen(
         }
     val fontPrimaryActions =
         listOf(
+            SettingsHostAction(
+                id = "zentroFont",
+                title = stringResource(Res.string.app_font_plus_jakarta_sans),
+                description =
+                    if (activeFontId() == QuickFontManager.JAKARTA_ID) {
+                        stringResource(Res.string.app_font_active)
+                    } else {
+                        stringResource(Res.string.app_font_installed)
+                    },
+                enabled = activeFontId() != QuickFontManager.JAKARTA_ID && downloadingFontId == null,
+                onClick = {
+                    fontImportJob?.cancel()
+                    SharedPreferences.shared.appFont = FontOption.SYSTEM
+                    SharedPreferences.shared.androidActiveFontId = QuickFontManager.JAKARTA_ID
+                },
+            ),
             SettingsHostAction(
                 id = "resetFont",
                 title = stringResource(Res.string.app_font_reset),
@@ -351,6 +369,7 @@ fun SettingsScreen(
     val availablePages =
         buildSet {
             add(SettingsPageId.FONTS)
+            add(SettingsPageId.ACCOUNT)
             add(SettingsPageId.PLAYER_STYLE)
             add(SettingsPageId.PLAYER_ARTWORK)
             add(SettingsPageId.MINI_PLAYER_STYLE)
@@ -438,7 +457,7 @@ fun SettingsScreen(
                         },
                     availablePages = availablePages,
                     initialPage = initialPage,
-                    externalPages = setOf(SettingsPageId.SUPPORTED_LINKS),
+                    externalPages = setOf(SettingsPageId.SUPPORTED_LINKS, SettingsPageId.ACCOUNT),
                     onPageChanged = { page ->
                         if (page != currentPage) {
                             currentPage?.let(pageViewModels::clearKey)
@@ -512,7 +531,11 @@ fun SettingsScreen(
                     fontDownloadActions = fontDownloadActions,
                     onClearSearchHistory = searchViewModel.shared::clearSearchHistory,
                     onOpenPage = { page ->
-                        if (page == SettingsPageId.SUPPORTED_LINKS) openSupportedLinks()
+                        when (page) {
+                            SettingsPageId.SUPPORTED_LINKS -> openSupportedLinks()
+                            SettingsPageId.ACCOUNT -> onOpenAccount()
+                            else -> Unit
+                        }
                     },
                     pageContent = { page, onBack, onNavigate ->
                         CompositionLocalProvider(
@@ -628,7 +651,7 @@ private fun activeFontId(): String =
         when {
             SharedPreferences.shared.appFont == FontOption.GOOGLE_SANS -> QuickFontManager.GOOGLE_SANS_ID
             SharedPreferences.shared.androidCustomFontFile.isNotBlank() -> QuickFontManager.CUSTOM_ID
-            else -> QuickFontManager.SYSTEM_ID
+            else -> QuickFontManager.JAKARTA_ID
         }
     }
 

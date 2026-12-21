@@ -5,6 +5,7 @@
 
 package com.metrolist.shared.ui.player
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,11 +22,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -35,8 +39,16 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.cd_playback_position
 import com.metrolist.shared.generated.resources.live
 import com.metrolist.shared.generated.resources.playback_position_time
+import com.metrolist.shared.generated.resources.player_remaining_time
+import com.metrolist.shared.generated.resources.player_time_left
+import com.metrolist.shared.generated.resources.show_remaining_time
+import com.metrolist.shared.generated.resources.show_total_duration
 import com.metrolist.shared.playback.PendingSeekPosition
 import com.metrolist.shared.playback.interpolatePlaybackPosition
+import com.metrolist.shared.settings.PlayerType
+import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.settings.useZentroThemeDefaults
+import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.LiveBadge
 import com.metrolist.shared.ui.components.sliders.MetroProgressTransitionState
 import com.metrolist.shared.ui.components.sliders.PlaybackProgressSlider
@@ -259,10 +271,33 @@ internal fun PlayerProgressSlider(
                     style = timerTextStyle,
                     color = textBackgroundColor.copy(alpha = 0.75f),
                 )
+                val showCountdown =
+                    useZentroThemeDefaults && !LocalIsTv.current && Settings.shared.playerType == PlayerType.MODERN && duration > 0
+                var remaining by rememberSaveable { mutableStateOf(true) }
+                val timeLeft =
+                    remember(duration, displayedSecond) {
+                        formatDuration(((duration / 1000L - displayedSecond).coerceAtLeast(0L)) * 1000L)
+                    }
+                val countdown = showCountdown && remaining
+                val timerDescription = if (countdown) stringResource(Res.string.player_time_left, timeLeft) else durationText
                 Text(
-                    text = durationText,
+                    text = if (countdown) stringResource(Res.string.player_remaining_time, timeLeft) else durationText,
                     style = timerTextStyle,
-                    color = textBackgroundColor.copy(alpha = 0.75f),
+                    color = textBackgroundColor.copy(alpha = 0.85f),
+                    modifier =
+                        if (showCountdown) {
+                            Modifier
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel =
+                                        stringResource(
+                                            if (countdown) Res.string.show_total_duration else Res.string.show_remaining_time,
+                                        ),
+                                ) { remaining = !remaining }
+                                .clearAndSetSemantics { contentDescription = timerDescription }
+                        } else {
+                            Modifier
+                        },
                 )
             }
         }

@@ -177,6 +177,10 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.loadingShimmer
 import com.metrolist.shared.ui.components.rememberCurrentSongArtworkRotation
 import com.metrolist.shared.ui.components.squareArtworkSlot
+import com.metrolist.shared.ui.design.zentro.browse.contrastingInk
+import com.metrolist.shared.ui.design.zentro.browse.rememberBrowseAccent
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.artworkMenuActions
 import com.metrolist.shared.ui.menu.onSecondaryClick
@@ -984,6 +988,13 @@ private fun ArtistHeader(
         derivedStateOf { contentAlpha() > 0f }
     }
     val actionsEnabled = !isPlaceholder && isHeroVisible
+    val zentro = useZentroBrowse()
+    val accent =
+        if (zentro && !isPlaceholder) {
+            rememberBrowseAccent(artist.thumbnail ?: artist.banner)
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
     val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
     val heroTextColor = if (isLightSurface) MaterialTheme.colorScheme.onSurface else Color.White
     val heroSubColor = if (isLightSurface) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.82f)
@@ -995,7 +1006,7 @@ private fun ArtistHeader(
         }
     val heroTitleStyle =
         MaterialTheme.typography.displayMedium.copy(
-            fontWeight = FontWeight(850),
+            fontWeight = if (zentro) FontWeight.ExtraBold else FontWeight(850),
             fontSize = if (useCompactControls) 40.sp else 54.sp,
             lineHeight = if (useCompactControls) 44.sp else 58.sp,
             letterSpacing = (-1).sp,
@@ -1064,7 +1075,17 @@ private fun ArtistHeader(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            if (zentro && !isPlaceholder) {
+                Spacer(
+                    Modifier
+                        .padding(vertical = 8.dp)
+                        .width(32.dp)
+                        .height(3.dp)
+                        .background(accent, ZentroShapes.pill),
+                )
+            } else {
+                Spacer(Modifier.height(6.dp))
+            }
 
             if (isPlaceholder) {
                 ArtistPlaceholderText(MaterialTheme.typography.bodyLarge, Modifier.loadingShimmer(), 0.25f)
@@ -1140,8 +1161,8 @@ private fun ArtistHeader(
                         )
                     val playColors =
                         ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = accent,
+                            contentColor = if (zentro) accent.contrastingInk() else MaterialTheme.colorScheme.onPrimary,
                         )
                     val pillColors =
                         ButtonDefaults.filledTonalButtonColors(
@@ -2007,8 +2028,17 @@ private fun ArtistCompactSongColumn(
                 val isLiked = isSongLiked?.invoke(song.id) == true
                 val row: @Composable () -> Unit = {
                     val colors = animateCurrentSongColors(isCurrent)
-                    val artworkShape = animatedCurrentSongArtworkShape(isCurrent, RoundedCornerShape(6.dp))
-                    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent, isSongPlaying)
+                    val zentro = useZentroBrowse()
+                    val artworkShape =
+                        if (zentro) {
+                            ZentroShapes.compact
+                        } else {
+                            animatedCurrentSongArtworkShape(
+                                isCurrent,
+                                RoundedCornerShape(6.dp),
+                            )
+                        }
+                    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent && !zentro, isSongPlaying)
                     Row(
                         modifier =
                             Modifier
@@ -2024,7 +2054,7 @@ private fun ArtistCompactSongColumn(
                     ) {
                         Box(
                             Modifier
-                                .squareArtworkSlot(44.dp, if (isCurrent) 1f else song.previewAspectRatio)
+                                .squareArtworkSlot(if (zentro) 48.dp else 44.dp, if (isCurrent) 1f else song.previewAspectRatio)
                                 .graphicsLayer { rotationZ = artworkRotation }
                                 .clip(artworkShape),
                             contentAlignment = Alignment.Center,
@@ -2180,15 +2210,23 @@ private fun ArtistSongListItem(
     val colors = animateCurrentSongColors(isCurrent)
     val contentColor = colors.content
     val subtitleColor = colors.subtitle
-    val artworkShape = animatedCurrentSongArtworkShape(isCurrent, RoundedCornerShape(4.dp))
-    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent, isPlaying)
+    val zentro = useZentroBrowse()
+    val artworkShape = if (zentro) ZentroShapes.compact else animatedCurrentSongArtworkShape(isCurrent, RoundedCornerShape(4.dp))
+    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent && !zentro, isPlaying)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .clip(if (isCurrent) CircleShape else RoundedCornerShape(8.dp))
-                .background(colors.container)
+                .clip(
+                    if (zentro) {
+                        ZentroShapes.compact
+                    } else if (isCurrent) {
+                        CircleShape
+                    } else {
+                        RoundedCornerShape(8.dp)
+                    },
+                ).background(colors.container)
                 .currentSongSemantics(isCurrent, isPlaying)
                 .clickable(onClick = onClick)
                 .onSecondaryClick(onMenuClick)
@@ -2197,7 +2235,7 @@ private fun ArtistSongListItem(
     ) {
         Box(
             Modifier
-                .squareArtworkSlot(40.dp, if (isCurrent) 1f else song.previewAspectRatio)
+                .squareArtworkSlot(if (zentro) 48.dp else 40.dp, if (isCurrent) 1f else song.previewAspectRatio)
                 .graphicsLayer { rotationZ = artworkRotation }
                 .clip(artworkShape),
             contentAlignment = Alignment.Center,

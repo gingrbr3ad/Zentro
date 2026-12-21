@@ -140,11 +140,13 @@ import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -262,6 +264,7 @@ import com.metrolist.shared.generated.resources.continue_playback_title
 import com.metrolist.shared.generated.resources.devtools_title
 import com.metrolist.shared.generated.resources.downloads
 import com.metrolist.shared.generated.resources.error
+import com.metrolist.shared.generated.resources.explore
 import com.metrolist.shared.generated.resources.filter_library
 import com.metrolist.shared.generated.resources.home
 import com.metrolist.shared.generated.resources.lastfm_session_expired_description
@@ -325,6 +328,7 @@ import com.metrolist.shared.ui.components.UnavailableSongSnackbar
 import com.metrolist.shared.ui.components.lyrics.LyricsTranslationSnackbar
 import com.metrolist.shared.ui.components.rememberBottomSheetState
 import com.metrolist.shared.ui.design.expressive.components.ExpressiveMiniPlayerHeight
+import com.metrolist.shared.ui.design.zentro.components.ZentroWordmark
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -448,6 +452,7 @@ fun MetrolistApp(
 
     val playbackViewModel: PlaybackViewModel = koinViewModel()
     val libraryViewModel: LibraryViewModel = koinViewModel()
+    val feedOwner = checkNotNull(LocalViewModelStoreOwner.current)
     LaunchedEffect(Settings.shared.dataSyncId, Settings.shared.accountEmail, Settings.shared.innerTubeAuthUser) {
         libraryViewModel.shared.refresh(force = false)
     }
@@ -484,7 +489,7 @@ fun MetrolistApp(
             onRejectPairing = AndroidDeviceConnect.manager::rejectPairing,
         )
         val initialStartRoute = remember { resolveAndPersistStartupScreen() }
-        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Search, Screen.Library, Screen.EasterEgg) }
+        val topLevelRoutes = remember { setOf(Screen.Home, Screen.Explore, Screen.Search, Screen.Library, Screen.EasterEgg) }
         val navigationState =
             key(navigationSaveKey) {
                 rememberNavigationState(
@@ -506,6 +511,7 @@ fun MetrolistApp(
                     onBufferOverflow = BufferOverflow.DROP_OLDEST,
                 )
             }
+        val exploreScrollToTopEvents = remember { MutableSharedFlow<Long>(extraBufferCapacity = 1) }
         val libraryScrollToTopEvents =
             remember {
                 MutableSharedFlow<Long>(
@@ -521,6 +527,7 @@ fun MetrolistApp(
             scrollToTopSequence += 1
             when (screen) {
                 Screen.Home -> homeScrollToTopEvents.tryEmit(scrollToTopSequence)
+                Screen.Explore -> exploreScrollToTopEvents.tryEmit(scrollToTopSequence)
                 Screen.Library -> libraryScrollToTopEvents.tryEmit(scrollToTopSequence)
                 else -> Unit
             }
@@ -834,7 +841,7 @@ fun MetrolistApp(
         val immersiveContent = remember { mutableStateOf(false) }
         val shouldRenderMiniPlayer = shouldShowMiniPlayer && !shouldHideMiniPlayerForIme
 
-        val topLevelScreens = remember { setOf(Screen.Home, Screen.Library, Screen.EasterEgg) }
+        val topLevelScreens = remember { setOf(Screen.Home, Screen.Explore, Screen.Library, Screen.EasterEgg) }
         val shouldShowTopBar =
             navigationState.topLevelRoute in topLevelScreens && currentRoute in topLevelScreens
 
@@ -983,10 +990,10 @@ fun MetrolistApp(
             LocalMouseScrollFactors provides rememberMouseScrollFactors(),
             LocalPlaylistAdder provides addToPlaylist,
         ) {
+            var showAccountMenu by remember { mutableStateOf(false) }
             val appAccountButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                 val accountName = authManager.accountName
                 val accountThumbnail = authManager.accountThumbnail
-                var showAccountMenu by remember { mutableStateOf(false) }
                 val updatePending = stringResource(Res.string.update_pending)
                 Box {
                     IconButton(
@@ -1011,33 +1018,33 @@ fun MetrolistApp(
                             hasPendingUpdate = hasPendingUpdate,
                         )
                     }
-                    if (showAccountMenu) {
-                        AccountMenu(
-                            onClose = { showAccountMenu = false },
-                            onNavigateToLogin = { navigator.navigate(Screen.Login) },
-                            onNavigateToTokenLogin = { navigator.navigate(Screen.TokenLogin) },
-                            onNavigateToSwitchChannel = {
-                                navigator.navigate(Screen.SwitchChannel)
-                            },
-                            onNavigateToStatistics = { navigator.navigate(Screen.Statistics) },
-                            onNavigateToIntegrations = { navigator.navigate(Screen.Integrations) },
-                            onNavigateToSettings = { navigator.navigate(Screen.Settings) },
-                            onLogout = {
-                                coroutineScope.launch {
-                                    authManager.clearAllCredentials()
-                                    context.packageManager
-                                        .getLaunchIntentForPackage(context.packageName)
-                                        ?.apply {
-                                            addFlags(
-                                                Intent.FLAG_ACTIVITY_NEW_TASK or
-                                                    Intent.FLAG_ACTIVITY_CLEAR_TASK,
-                                            )
-                                        }?.let(context::startActivitySafely)
-                                }
-                            },
-                        )
-                    }
                 }
+            }
+            if (showAccountMenu) {
+                AccountMenu(
+                    onClose = { showAccountMenu = false },
+                    onNavigateToLogin = { navigator.navigate(Screen.Login) },
+                    onNavigateToTokenLogin = { navigator.navigate(Screen.TokenLogin) },
+                    onNavigateToSwitchChannel = {
+                        navigator.navigate(Screen.SwitchChannel)
+                    },
+                    onNavigateToStatistics = { navigator.navigate(Screen.Statistics) },
+                    onNavigateToIntegrations = { navigator.navigate(Screen.Integrations) },
+                    onNavigateToSettings = { navigator.navigate(Screen.Settings) },
+                    onLogout = {
+                        coroutineScope.launch {
+                            authManager.clearAllCredentials()
+                            context.packageManager
+                                .getLaunchIntentForPackage(context.packageName)
+                                ?.apply {
+                                    addFlags(
+                                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_CLEAR_TASK,
+                                    )
+                                }?.let(context::startActivitySafely)
+                        }
+                    },
+                )
             }
             Column(
                 Modifier
@@ -1496,10 +1503,15 @@ fun MetrolistApp(
                                             ) {
                                                 val topBarTitle: @Composable () -> Unit = {
                                                     AppTitleWithUpdateWarning(
+                                                        showWordmark = displayedTopBarRoute == Screen.Home,
                                                         title =
                                                             when (displayedTopBarRoute) {
                                                                 Screen.Home -> {
                                                                     stringResource(Res.string.home)
+                                                                }
+
+                                                                Screen.Explore -> {
+                                                                    stringResource(Res.string.explore)
                                                                 }
 
                                                                 Screen.Library -> {
@@ -1703,6 +1715,8 @@ fun MetrolistApp(
                                                             context,
                                                             coroutineScope,
                                                             floatingActionsBottomInset,
+                                                            feedOwner,
+                                                            exploreScrollToTopEvents,
                                                             homeScrollToTopEvents,
                                                             libraryScrollToTopEvents,
                                                             libraryViewModel,
@@ -1718,9 +1732,12 @@ fun MetrolistApp(
                                                                 { pendingCancelAllDownloads },
                                                                 { pendingCancelAllDownloads = false },
                                                                 floatingActionsBottomInset,
+                                                                feedOwner,
+                                                                exploreScrollToTopEvents,
                                                                 homeScrollToTopEvents,
                                                                 libraryScrollToTopEvents,
                                                                 libraryViewModel,
+                                                                onOpenAccount = { showAccountMenu = true },
                                                                 onSearchResultsVisible = { searchResultsVisible = it },
                                                                 onSearchInApp = { query ->
                                                                     pendingSearchQuery = query
@@ -1906,6 +1923,7 @@ fun MetrolistApp(
                             collapsedContent = {
                                 if (shouldRenderMiniPlayer) {
                                     MiniPlayer(
+                                        useIsland = !usesDirectionalNavigation,
                                         useDesktopLayout = useDesktopMiniPlayer,
                                         isVisible = !immersiveContent.value && !playerBottomSheetState.isDismissed,
                                         onExpand = {
@@ -2217,16 +2235,21 @@ private fun TopBarProfileAvatar(
 
 @Composable
 private fun AppTitleWithUpdateWarning(
+    showWordmark: Boolean,
     title: String,
     showWarning: Boolean,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleLargeEmphasized,
-        )
+        if (showWordmark) {
+            ZentroWordmark()
+        } else {
+            Text(
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLargeEmphasized,
+            )
+        }
         if (showWarning) {
             Text(
                 text = stringResource(Res.string.updates_pending_parenthetical),
@@ -2524,7 +2547,7 @@ fun resolveAndPersistStartupScreen(): Screen {
 
 fun NavKey.isVisibleNavigationScreen(): Boolean =
     when (this) {
-        Screen.Home, Screen.Search, Screen.Library, Screen.EasterEgg -> true
+        Screen.Home, Screen.Explore, Screen.Search, Screen.Library, Screen.EasterEgg -> true
         else -> false
     }
 
@@ -2540,15 +2563,21 @@ fun getEntryProvider(
     pendingCancelAllDownloads: () -> Boolean,
     onCancelAllDownloadsPromptShown: () -> Unit,
     floatingActionsBottomInset: State<Dp>,
+    feedOwner: ViewModelStoreOwner,
+    exploreScrollToTopEvents: SharedFlow<Long>,
     homeScrollToTopEvents: SharedFlow<Long>,
     libraryScrollToTopEvents: SharedFlow<Long>,
     libraryViewModel: LibraryViewModel,
+    onOpenAccount: () -> Unit,
     onSearchResultsVisible: (Boolean) -> Unit = {},
     onSearchInApp: (String) -> Unit = {},
 ): (NavKey) -> NavEntry<NavKey> =
     entryProvider<NavKey> {
-        entry<Screen.Home>(metadata = navTabMetadata) {
+        val feed: @Composable (Boolean) -> Unit = { explore ->
             HomeScreen(
+                viewModel = koinViewModel(viewModelStoreOwner = feedOwner),
+                explore = explore,
+                onNavigateToSettings = { navigator.navigate(Screen.Settings) },
                 floatingActionsBottomInset = floatingActionsBottomInset,
                 onNavigateToAlbum = { albumId -> navigator.navigate(Screen.Album(albumId)) },
                 onNavigateToArtist = { artistId -> navigator.navigate(Screen.Artist(artistId)) },
@@ -2569,9 +2598,11 @@ fun getEntryProvider(
                 onNavigateToHomeSection = { shelf ->
                     navigator.navigate(Screen.HomeSection(shelf.pageKey, shelf.title, shelf.toHomeSection()))
                 },
-                scrollToTopEvents = homeScrollToTopEvents,
+                scrollToTopEvents = if (explore) exploreScrollToTopEvents else homeScrollToTopEvents,
             )
         }
+        entry<Screen.Home>(metadata = navTabMetadata) { feed(false) }
+        entry<Screen.Explore>(metadata = navTabMetadata) { feed(true) }
 
         entry<Screen.EasterEgg>(metadata = navTabMetadata) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -2616,6 +2647,7 @@ fun getEntryProvider(
         entry<Screen.Library>(metadata = navTabMetadata) {
             LibraryScreen(
                 viewModel = libraryViewModel,
+                onNavigateToHistory = { navigator.navigate(Screen.History) },
                 floatingActionsBottomInset = floatingActionsBottomInset,
                 scrollToTopEvents = libraryScrollToTopEvents,
                 onNavigateToAlbum = { albumId -> navigator.navigate(Screen.Album(albumId)) },
@@ -2873,6 +2905,7 @@ fun getEntryProvider(
 
         entry<Screen.Settings>(metadata = navTabMetadata) {
             SettingsScreen(
+                onOpenAccount = onOpenAccount,
                 onNavigateBack = {
                     val target = resolveAndPersistStartupScreen()
                     navigator.state.startRoute = target
@@ -2886,6 +2919,7 @@ fun getEntryProvider(
 
         entry<Screen.SettingsPage>(metadata = navTabMetadata) { route ->
             SettingsScreen(
+                onOpenAccount = onOpenAccount,
                 initialPage = route.page,
                 onNavigateBack = {
                     val target = resolveAndPersistStartupScreen()

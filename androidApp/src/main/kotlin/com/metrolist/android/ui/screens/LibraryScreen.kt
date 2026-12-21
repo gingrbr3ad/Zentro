@@ -186,6 +186,7 @@ import org.koin.compose.koinInject
 )
 @Composable
 fun LibraryScreen(
+    onNavigateToHistory: () -> Unit,
     onNavigateToAlbum: (String) -> Unit = {},
     onNavigateToPlaylist: (String, String?) -> Unit = { _, _ -> },
     onNavigateToArtist: (String) -> Unit = {},
@@ -526,6 +527,7 @@ fun LibraryScreen(
             } else {
                 LibraryContent(
                     presentation = viewModel.shared.presentation,
+                    onHistoryClick = onNavigateToHistory,
                     text = libraryContentText(),
                     items = uiState.items,
                     albumItems = uiState.albums,

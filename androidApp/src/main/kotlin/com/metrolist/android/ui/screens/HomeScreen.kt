@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.android.LocalMiniPlayerBottomInset
 import com.metrolist.android.LocalStartupPresentation
@@ -74,6 +75,10 @@ import com.metrolist.android.viewmodels.HomeViewModel
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.error_occurred
+import com.metrolist.shared.generated.resources.explore_empty
+import com.metrolist.shared.generated.resources.home_good_afternoon
+import com.metrolist.shared.generated.resources.home_good_evening
+import com.metrolist.shared.generated.resources.home_good_morning
 import com.metrolist.shared.generated.resources.home_load_failed
 import com.metrolist.shared.generated.resources.home_offline_empty
 import com.metrolist.shared.generated.resources.no_playable_items
@@ -82,6 +87,7 @@ import com.metrolist.shared.generated.resources.player_not_ready
 import com.metrolist.shared.generated.resources.recognize_music
 import com.metrolist.shared.generated.resources.refresh
 import com.metrolist.shared.generated.resources.refreshing
+import com.metrolist.shared.generated.resources.settings
 import com.metrolist.shared.generated.resources.shuffle
 import com.metrolist.shared.generated.resources.try_again
 import com.metrolist.shared.generated.resources.unpin_from_speed_dial
@@ -97,6 +103,10 @@ import com.metrolist.shared.ui.components.HomeLoadingPlaceholder
 import com.metrolist.shared.ui.components.PlayerMenuAction
 import com.metrolist.shared.ui.components.PopupVisibility
 import com.metrolist.shared.ui.components.RefreshIndicator
+import com.metrolist.shared.ui.design.zentro.components.ZentroIconButton
+import com.metrolist.shared.ui.design.zentro.components.ZentroSectionHeader
+import com.metrolist.shared.ui.design.zentro.home.ZentroSpotlight
+import com.metrolist.shared.ui.design.zentro.theme.ZentroSpacing
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.localizedYouTubeRequestError
 import com.metrolist.shared.ui.menu.MediaMenuModel
@@ -108,6 +118,7 @@ import com.metrolist.shared.ui.screens.homeContentText
 import com.metrolist.shared.ui.tv.RequestTvFocus
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.wrapped.WrappedHomeCard
+import com.metrolist.shared.viewmodels.HomeViewModel.HomeUiState
 import com.metrolist.shared.youtube.playback.PlaybackNetworkStateStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -116,8 +127,53 @@ import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import java.util.Calendar
 
 private val AlwaysEnabledHomeItem: (YTItem) -> Boolean = { true }
+
+private fun greetingResource() =
+    when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
+        in 5..11 -> Res.string.home_good_morning
+        in 12..17 -> Res.string.home_good_afternoon
+        else -> Res.string.home_good_evening
+    }
+
+@Composable
+private fun HomeGreeting(onSettings: () -> Unit) {
+    var greeting by remember { mutableStateOf(greetingResource()) }
+    LifecycleResumeEffect(Unit) {
+        greeting = greetingResource()
+        onPauseOrDispose {}
+    }
+    ZentroSectionHeader(
+        title = stringResource(greeting),
+        modifier = Modifier.padding(start = ZentroSpacing.gutter, end = ZentroSpacing.gap),
+    ) {
+        ZentroIconButton(MetrolistIcons.Outlined.Settings, stringResource(Res.string.settings), onSettings)
+    }
+}
+
+// The shared Home request already loads the discovery feed. Keep its pagination and
+// personal shelves on Home, and give Explore a separate list and shelf cache.
+private fun HomeUiState.discoveryFeed(): HomeUiState {
+    val discovery = discoverySections.ifEmpty { if (selectedChip != null) sections else emptyList() }
+    return HomeUiState(
+        data = discovery,
+        sections = discovery,
+        trending = trending,
+        albumCharts = albumCharts,
+        newReleases = newReleases,
+        moodsAndGenres = moodsAndGenres,
+        communityPlaylist = communityPlaylist,
+        isRestoringCache = isRestoringCache,
+        isLoading = isLoading,
+        isRefreshing = isRefreshing,
+        isRevalidating = isRevalidating,
+        isContentLoading = isContentLoading,
+        isAllContentPending = isAllContentPending,
+        error = error,
+    )
+}
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -126,6 +182,7 @@ private val AlwaysEnabledHomeItem: (YTItem) -> Boolean = { true }
 )
 @Composable
 fun HomeScreen(
+    onNavigateToSettings: () -> Unit,
     onNavigateToAlbum: (String) -> Unit = {},
     onNavigateToArtist: (String) -> Unit = {},
     onNavigateToPlaylist: (String, String?) -> Unit = { _, _ -> },
@@ -139,6 +196,7 @@ fun HomeScreen(
     floatingActionsBottomInset: State<Dp>,
     scrollToTopEvents: Flow<Long> = emptyFlow(),
     viewModel: HomeViewModel = koinViewModel<HomeViewModel>(),
+    explore: Boolean = false,
 ) {
     val playerNotReadyText = stringResource(Res.string.player_not_ready)
     val noPlayableItemsText = stringResource(Res.string.no_playable_items)
@@ -146,9 +204,10 @@ fun HomeScreen(
 
     val rootActive = LocalRootContentActive.current
     val context = LocalContext.current
-    val uiState by viewModel.shared.uiState.collectAsStateWithLifecycle()
+    val feed by viewModel.shared.uiState.collectAsStateWithLifecycle()
+    val uiState = remember(feed, explore) { if (explore) feed.discoveryFeed() else feed }
     val startupPresentation = LocalStartupPresentation.current
-    SideEffect { startupPresentation?.homeCacheReady = !uiState.isRestoringCache }
+    if (!explore) SideEffect { startupPresentation?.homeCacheReady = !uiState.isRestoringCache }
     val playerConnection = LocalPlayerConnection.current
     val currentSong = playerConnection?.currentSong?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
     val isPlaying = playerConnection?.isPlaying?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
@@ -300,15 +359,15 @@ fun HomeScreen(
 
     val homeContent: @Composable () -> Unit = {
         val layoutTrackModifier =
-            if (startupPresentation != null && !startupPresentation.homeLaidOut) {
+            if (!explore && startupPresentation != null && !startupPresentation.homeLaidOut) {
                 Modifier.onPlaced { startupPresentation.homeLaidOut = true }
             } else {
                 Modifier
             }
         HomeContent(
             uiState = uiState,
-            shelfCache = viewModel.shared.shelfCache,
-            onLoadMore = viewModel.shared::loadMoreSections,
+            shelfCache = if (explore) null else viewModel.shared.shelfCache,
+            onLoadMore = if (explore) null else viewModel.shared::loadMoreSections,
             text = sharedText,
             onVideoItemClick = onVideoItemClick,
             onItemClick = onHomeItemClick,
@@ -338,6 +397,9 @@ fun HomeScreen(
                     .focusGroup()
                     .focusRestorer(),
             header = { horizontalShelves ->
+                if (!explore && !isTv) {
+                    item(key = "home_greeting") { HomeGreeting(onNavigateToSettings) }
+                }
                 if (isTv) {
                     item(key = "tv_refresh") {
                         Button(
@@ -387,6 +449,12 @@ fun HomeScreen(
                         }
                     }
 
+                    explore -> {
+                        if (uiState.hasNoHomeContent() && !uiState.isContentLoading) {
+                            item { Text(stringResource(Res.string.explore_empty), modifier = Modifier.padding(24.dp)) }
+                        }
+                    }
+
                     else -> {
                         item {
                             ChipShelf(
@@ -406,6 +474,21 @@ fun HomeScreen(
                     }
                 }
             },
+            moodsFirst = explore,
+            featured =
+                if (isTv || uiState.showLoadingPlaceholder) {
+                    null
+                } else {
+                    { shelves ->
+                        ZentroSpotlight(
+                            shelves = shelves,
+                            explore = explore,
+                            isEnabled = isHomeItemEnabled,
+                            onClick = onHomeItemClick,
+                            onLongClick = onItemLongClick,
+                        )
+                    }
+                },
         )
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import coil3.compose.AsyncImagePainter
+import com.metrolist.shared.ui.design.zentro.player.IslandArtworkTransition
 import com.metrolist.shared.ui.utils.toImageBitmap
 import com.metrolist.shared.utils.bucketedArtworkUrl
 import com.metrolist.shared.utils.videoArtworkFallbackUrl
@@ -20,7 +21,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
-internal class PlayerArtworkHandoff {
+internal class PlayerArtworkHandoff(
+    val transition: IslandArtworkTransition? = null,
+) {
     var url by mutableStateOf<String?>(null)
         private set
     val artwork = MutableStateFlow<PlayerTrackArtwork?>(null)

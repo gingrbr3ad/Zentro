@@ -89,6 +89,7 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.lyrics.lyricsContrastScrimAlpha
 import com.metrolist.shared.ui.components.playbackAnimationDelayMillis
 import com.metrolist.shared.ui.components.playbackAnimationOrigin
+import com.metrolist.shared.ui.design.zentro.player.ZentroAura
 import com.metrolist.shared.ui.utils.artworkHorizontalProgressiveBlur
 import com.metrolist.shared.ui.utils.supportsNativeBlur
 import com.metrolist.shared.ui.utils.toImageBitmap
@@ -176,6 +177,10 @@ internal fun LyricsPlayerBackground(
                             .background(backgroundColor),
                 )
             }
+        }
+
+        PlayerBackgroundStyle.AURA -> {
+            ZentroAura(gradientColorStops.firstOrNull()?.second, gradientColorStops.getOrNull(1)?.second, Modifier.alpha(alpha))
         }
 
         PlayerBackgroundStyle.GRADIENT,
@@ -386,6 +391,10 @@ internal fun FullscreenThumbnailBackground(
         val isStaticArtwork = !hasVideo && !canvasTall
         if (!isStaticArtwork) {
             when (playerBackground) {
+                PlayerBackgroundStyle.AURA -> {
+                    ZentroAura(gradientColorStops.firstOrNull()?.second, gradientColorStops.getOrNull(1)?.second)
+                }
+
                 PlayerBackgroundStyle.GRADIENT,
                 PlayerBackgroundStyle.ANIMATED_GRADIENT,
                 -> {
@@ -621,7 +630,9 @@ private fun LandscapeFullscreenThumbnailBackground(
         val fullHeightPx = with(density) { maxHeight.roundToPx().coerceAtLeast(1) }
         val artworkSize = IntSize(fullWidthPx, fullHeightPx)
 
-        if (playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.ANIMATED_GRADIENT) {
+        if (playerBackground == PlayerBackgroundStyle.AURA) {
+            ZentroAura(gradientColorStops.firstOrNull()?.second, gradientColorStops.getOrNull(1)?.second)
+        } else if (playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.ANIMATED_GRADIENT) {
             val stops = rememberAnimatedGradientStops(gradientColorStops, playerBackground == PlayerBackgroundStyle.ANIMATED_GRADIENT)
             if (gradientColorStops.isNotEmpty()) {
                 Box(

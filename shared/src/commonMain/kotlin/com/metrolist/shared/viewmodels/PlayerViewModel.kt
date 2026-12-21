@@ -385,11 +385,17 @@ class PlayerViewModel(
         viewModelScope.launch {
             combine(
                 playerConnection.currentSong.map { it?.id to it?.thumbnail }.distinctUntilChanged(),
-                snapshotFlow { Settings.shared.playerBackgroundStyle },
+                snapshotFlow {
+                    Settings.shared.playerBackgroundStyle.takeUnless {
+                        it == PlayerBackgroundStyle.AURA && Settings.shared.zentroLightweight
+                    }
+                },
             ) { (id, thumbnail), style ->
                 id to
                     thumbnail.takeIf {
-                        style == PlayerBackgroundStyle.GRADIENT || style == PlayerBackgroundStyle.ANIMATED_GRADIENT
+                        style == PlayerBackgroundStyle.AURA ||
+                            style == PlayerBackgroundStyle.GRADIENT ||
+                            style == PlayerBackgroundStyle.ANIMATED_GRADIENT
                     }
             }.distinctUntilChanged().collectLatestWhileVisible(artworkVisible) { (id, thumbnail) ->
                 extractColors(id, thumbnail)

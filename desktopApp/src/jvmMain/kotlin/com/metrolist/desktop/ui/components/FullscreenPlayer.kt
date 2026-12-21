@@ -444,7 +444,7 @@ private fun FullscreenBackdropLayer(
     seedColor: Color,
 ) {
     when (playerBackgroundStyle) {
-        PlayerBackgroundStyle.GRADIENT -> {
+        PlayerBackgroundStyle.AURA, PlayerBackgroundStyle.GRADIENT -> {
             PlayerGradientBackground(
                 getGradientColors(seedColor),
                 animate = false,

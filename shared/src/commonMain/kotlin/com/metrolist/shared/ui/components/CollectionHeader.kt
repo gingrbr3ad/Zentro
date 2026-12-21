@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -23,11 +24,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.go_back
 import com.metrolist.shared.generated.resources.more_options
+import com.metrolist.shared.ui.design.zentro.browse.contrastingInk
+import com.metrolist.shared.ui.design.zentro.browse.coverLight
+import com.metrolist.shared.ui.design.zentro.browse.rememberBrowseAccent
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
+import com.metrolist.shared.ui.design.zentro.theme.ZentroSpacing
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.navigationPopupSource
 import com.metrolist.shared.ui.theme.uiEnhanced
@@ -53,6 +63,7 @@ fun collectionInfoCardShape(): RoundedCornerShape = RoundedCornerShape(uiEnhance
 
 @Composable
 internal fun CollectionHeader(
+    artworkUrl: String?,
     isWide: Boolean,
     isMedium: Boolean,
     modifier: Modifier = Modifier,
@@ -67,6 +78,43 @@ internal fun CollectionHeader(
             isMedium -> Modifier.fillMaxWidth().padding(horizontal = CollectionHeaderHorizontalPadding, vertical = 16.dp)
             else -> Modifier.fillMaxWidth().padding(horizontal = CollectionHeaderHorizontalPadding).padding(vertical = 8.dp)
         }
+    if (useZentroBrowse()) {
+        val accent = rememberBrowseAccent(artworkUrl)
+        val horizontal = isMedium && !isWide
+        val colors = MaterialTheme.colorScheme.copy(primary = accent, onPrimary = accent.contrastingInk())
+        MaterialTheme(colorScheme = colors) {
+            Column(
+                modifier = modifier.coverLight(accent, horizontal).then(headerModifier),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(ZentroSpacing.gutter),
+            ) {
+                val radius = ZentroShapes.albumRadius
+                val cover = if (ZentroMotion.lightweight) Modifier.clip(ZentroShapes.album) else Modifier.shadow(8.dp, ZentroShapes.album)
+                if (horizontal) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ZentroSpacing.section),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        artwork(Modifier.size(mediumArtworkSize).then(cover), radius)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+                    }
+                } else {
+                    artwork(
+                        Modifier
+                            .widthIn(max = 360.dp)
+                            .fillMaxWidth(if (isWide) 1f else 0.82f)
+                            .aspectRatio(1f)
+                            .then(cover),
+                        radius,
+                    )
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+                }
+                actions?.invoke()
+            }
+        }
+        return
+    }
     Column(modifier.then(headerModifier)) {
         if (isMedium && !isWide) {
             Row(

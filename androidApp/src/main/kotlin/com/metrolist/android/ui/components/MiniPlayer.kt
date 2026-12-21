@@ -189,6 +189,7 @@ fun MiniPlayer(
     useDesktopLayout: Boolean,
     isVisible: Boolean,
     modifier: Modifier = Modifier,
+    useIsland: Boolean = false,
     onExpand: () -> Unit = {},
     onDpadExpand: () -> Unit = onExpand,
     bottomSheetState: BottomSheetState? = null,
@@ -217,7 +218,7 @@ fun MiniPlayer(
     val progressActive = miniPlayerActive && (!isExpressiveMiniPlayer || expressiveProgressEnabled) && !useDesktopLayout && !isLive
     var progressWidthPx by remember { mutableIntStateOf(0) }
     val progressLengthPx =
-        if (isModern || expressiveProgressEnabled) {
+        if (isModern || (expressiveProgressEnabled && !useIsland)) {
             (with(LocalDensity.current) { MiniPlayerProgressDiameter.toPx() } * PI).roundToInt()
         } else {
             progressWidthPx
@@ -395,6 +396,9 @@ fun MiniPlayer(
             val addToPlaylist = LocalPlaylistAdder.current
             ExpressiveMiniPlayer(
                 song = song,
+                useIsland = useIsland,
+                nextArtworkUrl = nextArtworkUrl,
+                artworkCrossfadeProgress = artworkCrossfadeProgress,
                 isPlaying = isPlaying,
                 isLoading = isPlaybackLoading && miniPlayerActive,
                 active = miniPlayerActive,
@@ -424,9 +428,10 @@ fun MiniPlayer(
                 canSkipPrevious = canSkipPrevious && !isListenTogetherGuest,
                 playbackEnabled = true,
                 swipeThresholdPx = swipeThreshold,
-                isVisible = true,
+                isVisible = isVisible,
                 modifier =
                     Modifier
+                        .onSizeChanged { progressWidthPx = it.width }
                         .then(if (cardFocusRequester != null) Modifier.focusRequester(cardFocusRequester) else Modifier)
                         .tvFocusHighlight(scale = 1f)
                         .graphicsLayer { translationX = dragOffset.value.x },

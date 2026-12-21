@@ -10,8 +10,10 @@ package com.metrolist.shared.ui.screens
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -98,6 +100,8 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.clearing_search_history
 import com.metrolist.shared.generated.resources.clearing_search_history_progress
 import com.metrolist.shared.generated.resources.explicit
+import com.metrolist.shared.generated.resources.explore
+import com.metrolist.shared.generated.resources.explore_music_hint
 import com.metrolist.shared.generated.resources.loading
 import com.metrolist.shared.generated.resources.more_options
 import com.metrolist.shared.generated.resources.retry
@@ -147,6 +151,11 @@ import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.isAiLabeled
 import com.metrolist.shared.ui.components.squareArtworkSlot
 import com.metrolist.shared.ui.components.visibleRecommendations
+import com.metrolist.shared.ui.design.zentro.browse.ZentroEmptyArtwork
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
+import com.metrolist.shared.ui.design.zentro.navigation.ZentroExploreIcon
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.icons.SongStatusIcons
 import com.metrolist.shared.ui.localizedYouTubeRequestError
@@ -265,6 +274,7 @@ fun SearchContent(
     onMixClick: (YTItem) -> Unit = {},
     itemContainer: @Composable (YTItem, @Composable () -> Unit) -> Unit = { _, content -> content() },
     onAlbumPlay: ((AlbumItem) -> Unit)? = null,
+    onExplore: (() -> Unit)? = null,
 ) {
     val query = uiState.query
     val isQuerySubmitted = uiState.isQuerySubmitted
@@ -301,6 +311,7 @@ fun SearchContent(
 
                     SearchPresentation.IDLE -> {
                         SearchEmptyState(
+                            onExplore = onExplore,
                             recentSearchItems = if (Settings.shared.hideRecentSearches) emptyList() else uiState.recentSearchItems,
                             searchHistory = uiState.searchHistory,
                             searchHistoryRemovalCount = uiState.searchHistoryRemovalCount,
@@ -356,9 +367,10 @@ private fun SearchEnterMotion(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val animate = useZentroBrowse() && ZentroMotion.enabled()
     AnimatedVisibility(
-        visible = true,
-        enter = fadeIn(spring(stiffness = Spring.StiffnessMediumLow)),
+        visibleState = remember(animate) { MutableTransitionState(!animate).apply { targetState = true } },
+        enter = fadeIn(tween(ZentroMotion.FEEDBACK_MILLIS)),
         exit = fadeOut(spring(stiffness = Spring.StiffnessMedium)),
         modifier = modifier,
     ) {
@@ -369,6 +381,7 @@ private fun SearchEnterMotion(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SearchEmptyState(
+    onExplore: (() -> Unit)?,
     recentSearchItems: List<YTItem>,
     searchHistory: List<String>,
     searchHistoryRemovalCount: Int?,
@@ -442,6 +455,7 @@ private fun SearchEmptyState(
         )
     }
 
+    val zentro = useZentroBrowse()
     val listState = rememberLazyListState()
     DragScrollableColumn(
         state = listState,
@@ -449,6 +463,35 @@ private fun SearchEmptyState(
         contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + bottomContentPadding),
         verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
+        if (zentro && onExplore != null) {
+            item(key = "search_explore") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(
+                        onClick = onExplore,
+                        shape = ZentroShapes.artwork,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth().padding(horizontal = 16.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Icon(ZentroExploreIcon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(Res.string.explore), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    stringResource(Res.string.explore_music_hint),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(MetrolistIcons.AutoMirrored.Filled.ArrowForward, null)
+                        }
+                    }
+                }
+            }
+        }
         if (recentSearchItems.isNotEmpty()) {
             item {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -567,16 +610,19 @@ private fun SearchEmptyState(
         } else if (recentSearchItems.isEmpty()) {
             item {
                 Box(
-                    modifier = Modifier.fillParentMaxSize(),
+                    modifier = if (zentro) Modifier.fillMaxWidth().padding(vertical = 24.dp) else Modifier.fillParentMaxSize(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = text.startTypingToSearch,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (zentro) ZentroEmptyArtwork(search = true)
+                        Text(
+                            text = text.startTypingToSearch,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -597,8 +643,8 @@ private fun RecentSectionTitle(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = MaterialTheme.colorScheme.primary,
+            style = if (useZentroBrowse()) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMediumEmphasized,
+            color = if (useZentroBrowse()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         if (progressLabel != null) {
@@ -661,7 +707,15 @@ private fun RecentSearchItemCard(
     onLongClick: () -> Unit,
     isWide: Boolean = false,
 ) {
-    val cardSize = if (isWide) 180.dp else 130.dp
+    val zentro = useZentroBrowse()
+    val cardSize =
+        if (isWide) {
+            180.dp
+        } else if (zentro) {
+            144.dp
+        } else {
+            130.dp
+        }
     val inset = gridCellInset()
     Column(
         modifier =
@@ -678,8 +732,17 @@ private fun RecentSearchItemCard(
             modifier =
                 Modifier
                     .squareArtworkSlot(cardSize - inset * 2, item.thumbnailAspectRatio)
-                    .clip(ComponentShapes.ThumbnailShape)
-                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                    .clip(
+                        if (zentro &&
+                            item is ArtistItem
+                        ) {
+                            CircleShape
+                        } else if (zentro) {
+                            ZentroShapes.artwork
+                        } else {
+                            ComponentShapes.ThumbnailShape
+                        },
+                    ).background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             if (item is PlaylistItem) {
@@ -1281,13 +1344,14 @@ private fun TopResultCard(
     val saveLabel = if (podcastActions?.isSaved == true) stringResource(Res.string.saved) else text.save
     val canSave = podcastActions?.let { !it.isSaving && !it.isSaved } ?: true
 
+    val zentro = useZentroBrowse()
     Surface(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
+                .padding(horizontal = if (zentro) 16.dp else 8.dp),
+        shape = if (zentro) ZentroShapes.cover else RoundedCornerShape(12.dp),
+        color = if (zentro) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceBright,
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             if (mainItem.thumbnail != null) {
@@ -2299,21 +2363,25 @@ private fun NoResultsFound(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Surface(
-                shape = ComponentShapes.AlbumArtShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.size(width = 136.dp, height = 112.dp).rotate(-45f),
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+            if (useZentroBrowse()) {
+                ZentroEmptyArtwork(search = true)
+            } else {
+                Surface(
+                    shape = ComponentShapes.AlbumArtShape,
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.size(width = 136.dp, height = 112.dp).rotate(-45f),
                 ) {
-                    Icon(
-                        MetrolistIcons.Outlined.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp).rotate(45f),
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            MetrolistIcons.Outlined.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(48.dp).rotate(45f),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
                 }
             }
             Text(

@@ -74,6 +74,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -91,6 +92,7 @@ import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.display_density
 import com.metrolist.shared.generated.resources.filter_downloaded
 import com.metrolist.shared.generated.resources.filter_library
+import com.metrolist.shared.generated.resources.history
 import com.metrolist.shared.generated.resources.library_albums_liked_empty
 import com.metrolist.shared.generated.resources.library_load_failed
 import com.metrolist.shared.generated.resources.liked
@@ -149,6 +151,9 @@ import com.metrolist.shared.ui.components.libraryArtwork
 import com.metrolist.shared.ui.components.libraryCover
 import com.metrolist.shared.ui.components.menuAnchorSemantics
 import com.metrolist.shared.ui.components.rememberItemPlayback
+import com.metrolist.shared.ui.design.zentro.browse.ZentroEmptyArtwork
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
+import com.metrolist.shared.ui.design.zentro.components.ZentroIconButton
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -292,8 +297,10 @@ fun LibraryContent(
     downloadedItems: List<SongItem> = emptyList(),
     downloadedAlbums: List<AlbumItem> = emptyList(),
     downloadedCollectionSongIds: Map<String, List<String>> = emptyMap(),
+    onHistoryClick: (() -> Unit)? = null,
 ) {
     val currentSongIdState = rememberUpdatedState(currentSongId)
+    val zentro = useZentroBrowse()
     val isPlayingState = rememberUpdatedState(isPlaying)
     val rootActive = LocalRootContentActive.current
 
@@ -529,7 +536,14 @@ fun LibraryContent(
                     LibraryGridCells(gridColumns)
                 },
                 horizontalGap = if (sizedGrid) GridTileSpacing else gridGap,
-                verticalGap = if (sizedGrid) GridRowSpacing else gridGap,
+                verticalGap =
+                    if (zentro && isGridView) {
+                        maxOf(12.dp, gridGap)
+                    } else if (sizedGrid) {
+                        GridRowSpacing
+                    } else {
+                        gridGap
+                    },
             )
         val retainedScrollState = scrollState
         val motionScheme = MaterialTheme.motionScheme
@@ -596,6 +610,7 @@ fun LibraryContent(
                         item(key = "library_header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                             LibraryHeader(
                                 text = text,
+                                onHistoryClick = onHistoryClick.takeIf { zentro },
                                 selectedFilter = effectiveFilter,
                                 isGridView = isGridView,
                                 sortType = effectiveSortType,
@@ -679,23 +694,30 @@ fun LibraryContent(
                                             ContainedLoadingIndicator(label = text.loading)
                                         }
                                     } else {
-                                        Text(
-                                            when {
-                                                searchQuery.isNotBlank() -> {
-                                                    text.searchNoResults
-                                                }
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                                        ) {
+                                            if (zentro) ZentroEmptyArtwork(search = searchQuery.isNotBlank())
+                                            Text(
+                                                when {
+                                                    searchQuery.isNotBlank() -> {
+                                                        text.searchNoResults
+                                                    }
 
-                                                showsLikedAlbums -> {
-                                                    stringResource(Res.string.library_albums_liked_empty)
-                                                }
+                                                    showsLikedAlbums -> {
+                                                        stringResource(Res.string.library_albums_liked_empty)
+                                                    }
 
-                                                else -> {
-                                                    text.empty
-                                                }
-                                            },
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                        )
+                                                    else -> {
+                                                        text.empty
+                                                    }
+                                                },
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = if (zentro) TextAlign.Center else TextAlign.Unspecified,
+                                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -807,6 +829,7 @@ private fun Modifier.libraryGridPinch(
 @Composable
 private fun LibraryHeader(
     text: LibraryContentText,
+    onHistoryClick: (() -> Unit)?,
     selectedFilter: LibraryFilter?,
     isGridView: Boolean,
     sortType: LibrarySortType,
@@ -840,37 +863,42 @@ private fun LibraryHeader(
         }
     val visibleFilter = selectedFilter.takeIf { it in filterOptions }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        ChipShelf(
-            options = filterOptions,
-            selectedOption = visibleFilter,
-            onSelectionChange = onFilterChange,
-            label = { text.filterLabels.getValue(it) },
-            modifier = Modifier.padding(top = 1.dp),
-            contentPadding = PaddingValues(horizontal = 2.dp),
-            trailingContent = {
-                if (selectedFilter == LibraryFilter.ALBUMS) {
-                    AlbumFilter.entries.forEach { filter ->
-                        ExpressiveFilterChip(
-                            selected = Settings.shared.albumFilter == filter,
-                            onClick = { Settings.shared.albumFilter = filter },
-                            label = {
-                                Text(
-                                    text =
-                                        stringResource(
-                                            when (filter) {
-                                                AlbumFilter.LIKED -> Res.string.liked
-                                                AlbumFilter.LIBRARY -> Res.string.filter_library
-                                            },
-                                        ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                )
-                            },
-                        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ChipShelf(
+                options = filterOptions,
+                selectedOption = visibleFilter,
+                onSelectionChange = onFilterChange,
+                label = { text.filterLabels.getValue(it) },
+                modifier = Modifier.weight(1f).padding(top = 1.dp),
+                contentPadding = PaddingValues(horizontal = 2.dp),
+                trailingContent = {
+                    if (selectedFilter == LibraryFilter.ALBUMS) {
+                        AlbumFilter.entries.forEach { filter ->
+                            ExpressiveFilterChip(
+                                selected = Settings.shared.albumFilter == filter,
+                                onClick = { Settings.shared.albumFilter = filter },
+                                label = {
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                when (filter) {
+                                                    AlbumFilter.LIKED -> Res.string.liked
+                                                    AlbumFilter.LIBRARY -> Res.string.filter_library
+                                                },
+                                            ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+            if (onHistoryClick != null) {
+                ZentroIconButton(MetrolistIcons.Outlined.MusicHistory, stringResource(Res.string.history), onHistoryClick)
+            }
+        }
         Row(
             // LazyVerticalGrid supplies unbounded height, which can inflate expressive buttons under release optimizations.
             Modifier.fillMaxWidth().height(SplitButtonDefaults.MediumContainerHeight),

@@ -121,6 +121,7 @@ internal fun DesktopLyricsContent(
         targetValue =
             when (Settings.shared.playerBackgroundStyle) {
                 PlayerBackgroundStyle.BLURRED_ARTWORK,
+                PlayerBackgroundStyle.AURA,
                 PlayerBackgroundStyle.GRADIENT,
                 PlayerBackgroundStyle.ANIMATED_GRADIENT,
                 -> Color.White
@@ -300,7 +301,7 @@ internal fun DesktopLyricsContent(
         }
         Box(modifier = Modifier.fillMaxSize()) {
             when (Settings.shared.playerBackgroundStyle) {
-                PlayerBackgroundStyle.GRADIENT -> {
+                PlayerBackgroundStyle.AURA, PlayerBackgroundStyle.GRADIENT -> {
                     PlayerGradientBackground(getGradientColors(activeSeedColor), animate = false) {
                         drawerContent()
                     }

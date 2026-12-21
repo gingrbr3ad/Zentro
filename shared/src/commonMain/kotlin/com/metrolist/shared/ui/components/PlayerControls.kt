@@ -4,6 +4,7 @@ package com.metrolist.shared.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -116,7 +117,11 @@ import com.metrolist.shared.playback.LocalPlayerSession
 import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.PlayerType
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.settings.useZentroThemeDefaults
 import com.metrolist.shared.ui.LocalIsTv
+import com.metrolist.shared.ui.design.zentro.player.ZentroPlayPauseIcon
+import com.metrolist.shared.ui.design.zentro.player.zentroFavorite
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -351,6 +356,7 @@ fun PlayerPrimaryControls(
     showLoadingIndicator: Boolean = true,
     onLongSkipPrevious: (() -> Unit)? = null,
     onLongSkipNext: (() -> Unit)? = null,
+    zentro: Boolean = false,
 ) {
     val haptics = rememberMetrolistHaptics()
     val prevInteractionSource = remember { MutableInteractionSource() }
@@ -360,6 +366,7 @@ fun PlayerPrimaryControls(
     val isPrevPressed by prevInteractionSource.collectIsPressedAsState()
     val isNextPressed by nextInteractionSource.collectIsPressedAsState()
     val isPlayPausePressed by playPauseInteractionSource.collectIsPressedAsState()
+    val motion = !zentro || ZentroMotion.enabled()
 
     val compactFactor = if (buttonHeight < 48.dp) 0.55f else 1f
     val restingPlayWeight = 1.9f * compactFactor
@@ -369,6 +376,7 @@ fun PlayerPrimaryControls(
         animateFloatAsState(
             targetValue =
                 when {
+                    zentro -> restingPlayWeight
                     isPlayPausePressed -> 2.2f * compactFactor
                     isPrevPressed || isNextPressed -> 1.3f * compactFactor
                     else -> restingPlayWeight
@@ -379,7 +387,9 @@ fun PlayerPrimaryControls(
     val backButtonWeight =
         animateFloatAsState(
             targetValue =
-                if (isPrevPressed) {
+                if (zentro) {
+                    restingSideWeight
+                } else if (isPrevPressed) {
                     0.9f
                 } else if (isPlayPausePressed) {
                     0.4f
@@ -394,7 +404,9 @@ fun PlayerPrimaryControls(
     val nextButtonWeight =
         animateFloatAsState(
             targetValue =
-                if (isNextPressed) {
+                if (zentro) {
+                    restingSideWeight
+                } else if (isNextPressed) {
                     0.9f
                 } else if (isPlayPausePressed) {
                     0.4f
@@ -425,16 +437,24 @@ fun PlayerPrimaryControls(
         animateDpAsState(
             targetValue =
                 when {
-                    isPlayPausePressed -> 8.dp
+                    isPlayPausePressed && motion -> 8.dp
                     useRoundedRect && Settings.shared.playerType == PlayerType.MODERN -> 16.dp
+                    zentro -> if (isPlaying) buttonHeight * 0.36f else buttonHeight / 2
                     isCompact -> if (isPlaying) 14.dp else 28.dp
                     else -> if (isPlaying) 20.dp else 48.dp
                 },
-            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            animationSpec = if (motion) MaterialTheme.motionScheme.fastSpatialSpec() else snap(),
             label = "playPauseCorner",
         )
     val playShape = remember(playCorner) { AnimatedCornerShape(playCorner) }
-    val iconSize = if (isCompact) 20.dp else 24.dp
+    val iconSize =
+        if (zentro && !isCompact) {
+            32.dp
+        } else if (isCompact) {
+            20.dp
+        } else {
+            24.dp
+        }
     val loadingText = stringResource(Res.string.loading)
 
     val gap = if (isCompact) 6.dp else 8.dp
@@ -448,7 +468,7 @@ fun PlayerPrimaryControls(
                 colors =
                     ButtonDefaults.filledTonalButtonColors(
                         containerColor =
-                            if (usesSolidMonochromePlayerControls() ||
+                            if (zentro || usesSolidMonochromePlayerControls() ||
                                 usesAdaptiveMonochromePlayerControls()
                             ) {
                                 sideButtonContainerColor
@@ -513,6 +533,8 @@ fun PlayerPrimaryControls(
                             },
                         color = LocalContentColor.current,
                     )
+                } else if (zentro) {
+                    ZentroPlayPauseIcon(isPlaying, isPlayPausePressed, if (isPlaying) pauseText else playText, isCompact)
                 } else if (showLabels) {
                     PlayPauseLabel(
                         isPlaying = isPlaying,
@@ -541,7 +563,7 @@ fun PlayerPrimaryControls(
                 colors =
                     ButtonDefaults.filledTonalButtonColors(
                         containerColor =
-                            if (usesSolidMonochromePlayerControls() ||
+                            if (zentro || usesSolidMonochromePlayerControls() ||
                                 usesAdaptiveMonochromePlayerControls()
                             ) {
                                 sideButtonContainerColor
@@ -586,8 +608,9 @@ fun PlayerPrimaryControls(
                 } else {
                     (minPlayWidth.toPx() * total / playWeight).roundToInt()
                 }
-            val back = (space * backWeight / total).roundToInt()
-            val next = (space * nextWeight / total).roundToInt()
+            val centerWidth = (buttonHeight.toPx() * 1.34f).roundToInt().coerceAtMost(space / 2)
+            val back = if (zentro) (space - centerWidth) / 2 else (space * backWeight / total).roundToInt()
+            val next = if (zentro) back else (space * nextWeight / total).roundToInt()
             // The play button takes the rounding remainder so the row never exceeds its width.
             val widths = intArrayOf(back, space - back - next, next)
             val placeables =
@@ -948,7 +971,10 @@ fun PlayerLikeShareButtons(
                         Icon(
                             if (isLiked) MetrolistIcons.Default.Favorite else MetrolistIcons.Outlined.FavoriteBorder,
                             contentDescription = null,
-                            modifier = Modifier.size(iconSize),
+                            modifier =
+                                Modifier.size(iconSize).then(
+                                    if (useZentroThemeDefaults && !isTv) Modifier.zentroFavorite(isLiked) else Modifier,
+                                ),
                         )
                     }
                 },

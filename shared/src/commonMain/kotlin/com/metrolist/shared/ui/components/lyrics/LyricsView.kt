@@ -47,6 +47,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -125,12 +126,15 @@ import com.metrolist.shared.model.MlxMeta
 import com.metrolist.shared.playback.PlaybackSeekSource
 import com.metrolist.shared.settings.PlayerBackgroundStyle
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.settings.useZentroThemeDefaults
 import com.metrolist.shared.settings.zoomedLyricsTextSize
+import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.ContainedLoadingIndicator
 import com.metrolist.shared.ui.components.expressiveEntrance
 import com.metrolist.shared.ui.components.lyrics.words.LocalLyricsAnimationVisible
 import com.metrolist.shared.ui.components.lyrics.words.LyricsAnimationStyle
 import com.metrolist.shared.ui.components.lyrics.words.withLyricsMotion
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.NavigationBackHandler
 import com.metrolist.shared.ui.utils.DragScrollableColumn
@@ -264,7 +268,14 @@ fun LyricsView(
     isLiquidBackground: Boolean = Settings.shared.playerBackgroundStyle == PlayerBackgroundStyle.LIQUID,
 ) {
     val compactLines = LocalCompactPlayerLyrics.current
-    val itemGap = if (compactLines) 2.dp else 16.dp
+    val zentro = useZentroThemeDefaults && !LocalIsTv.current
+    val motion = !zentro || ZentroMotion.enabled()
+    val itemGap =
+        when {
+            compactLines -> 2.dp
+            zentro -> 8.dp
+            else -> 16.dp
+        }
     val textColor = resolveLyricsTextColor(textColor)
     val translationShimmer = rememberTranslationShimmer(translationProgress.isTranslating && isVisible)
     val shimmerColor = MaterialTheme.colorScheme.primary
@@ -739,6 +750,7 @@ fun LyricsView(
             isWordByWord,
             lyricsPositionState,
             scrollTargetState,
+            motion,
         ) {
             if (!isVisible) return@LaunchedEffect
             var lastTargetIndex = -1
@@ -984,7 +996,7 @@ fun LyricsView(
                             repeat(2) { withFrameNanos { } }
                             items = lazyListState.layoutInfo.visibleItemsInfo
                             val centerOffset = blockScrollOffset(items, target, targetIndex) ?: 0
-                            if (isFirstPass || items.isEmpty()) {
+                            if (!motion || isFirstPass || items.isEmpty()) {
                                 if (abs(centerOffset) > 0) {
                                     lazyListState.scrollBy(centerOffset.toFloat())
                                 }
@@ -1007,7 +1019,7 @@ fun LyricsView(
                             if (isAutoScrollEnabled && !isDragged.value && scrollOffset != null) {
                                 val offsetPx = scrollOffset.toFloat()
                                 when {
-                                    isFirstPass -> {
+                                    !motion || isFirstPass -> {
                                         scrollShifter.cancelStaging()
                                         scrollShifter.suppress(0L)
                                         if (abs(scrollOffset) > 1) {
@@ -1185,6 +1197,17 @@ fun LyricsView(
                                 ),
                     ) {
                         if (!isLrcSynced) {
+                            val plainSize = Settings.shared.lyricsTextSize * textSizeMultiplier
+                            val plainStyle =
+                                if (zentro) {
+                                    MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = plainSize.sp,
+                                        lineHeight = (plainSize * Settings.shared.lyricsLineSpacing).sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                } else {
+                                    LocalTextStyle.current
+                                }
                             val plainScrollState = rememberLazyListState()
                             var lastHandledUnsyncedKey by rememberSaveable { mutableStateOf<String?>(null) }
                             LaunchedEffect(currentSongKey, lyrics) {
@@ -1213,6 +1236,7 @@ fun LyricsView(
                                         )
                                     Text(
                                         text = displayText,
+                                        style = plainStyle,
                                         color = textColor,
                                         modifier =
                                             Modifier
@@ -1525,6 +1549,8 @@ fun LyricsView(
                                                     CompositionLocalProvider(LocalLyricsAnimationVisible provides isVisible) {
                                                         InlineLyricsLine(
                                                             entry = entry,
+                                                            zentro = zentro,
+                                                            motion = motion,
                                                             isActive = isActive,
                                                             signedDistance = signedDistance,
                                                             distance = lineDistance,

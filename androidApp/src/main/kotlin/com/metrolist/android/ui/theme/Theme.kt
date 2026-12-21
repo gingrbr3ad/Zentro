@@ -12,7 +12,6 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,12 +36,14 @@ import androidx.core.view.WindowCompat
 import com.metrolist.android.extensions.findActivity
 import com.metrolist.android.utils.isAndroidTv
 import com.metrolist.shared.settings.Settings
+import com.metrolist.shared.settings.ThemePaletteStyle
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.FocusOutlineProvider
+import com.metrolist.shared.ui.design.zentro.theme.ZentroColors
+import com.metrolist.shared.ui.design.zentro.theme.ZentroTheme
 import com.metrolist.shared.ui.haptics.MetrolistHapticsProvider
 import com.metrolist.shared.ui.theme.DefaultThemeColor
 import com.metrolist.shared.ui.theme.LocalPlayerDarkThemeColorScheme
-import com.metrolist.shared.ui.theme.MetrolistShapes
 import com.metrolist.shared.ui.theme.ThemeColorExtractor
 import com.metrolist.shared.ui.theme.animateColorScheme
 import com.metrolist.shared.ui.theme.orIfIllegible
@@ -80,9 +81,14 @@ fun MetrolistTheme(
     val useSystemDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val contrast = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) rememberSystemContrast(context) else 0f
+    val useBrandColors =
+        !useSystemDynamicColor && !themeColorFromArtwork && themeColor == DefaultThemeColor &&
+            Settings.shared.selectedThemeColor == 0L && paletteStyle == ThemePaletteStyle.DYNAMIC && contrast == 0f
 
     val playerDarkColorScheme =
-        if (useSystemDynamicColor) {
+        if (useBrandColors) {
+            ZentroColors.dark
+        } else if (useSystemDynamicColor) {
             val configuration = LocalConfiguration.current
             val wallpaperSeed = colorResource(android.R.color.system_accent1_500)
             remember(context, configuration, contrast, paletteStyle, wallpaperSeed) {
@@ -106,7 +112,9 @@ fun MetrolistTheme(
         }
 
     val baseColorScheme =
-        if (useSystemDynamicColor) {
+        if (useBrandColors) {
+            if (darkTheme) ZentroColors.dark else ZentroColors.light
+        } else if (useSystemDynamicColor) {
             val configuration = LocalConfiguration.current
             val wallpaperSeed = colorResource(android.R.color.system_accent1_500)
             remember(context, configuration, darkTheme, contrast, paletteStyle, wallpaperSeed) {
@@ -168,10 +176,9 @@ fun MetrolistTheme(
     }
 
     CompositionLocalProvider(LocalPlayerDarkThemeColorScheme provides playerDarkColorScheme) {
-        MaterialExpressiveTheme(
+        ZentroTheme(
             colorScheme = animatedColorScheme,
             typography = getAppTypography(),
-            shapes = MetrolistShapes,
             motionScheme = motionScheme,
         ) {
             CompositionLocalProvider(LocalIsTv provides isTv) {

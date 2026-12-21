@@ -428,6 +428,7 @@ fun SearchScreen(
                             ),
                 ) {
                     SearchScreen(
+                        onExplore = { navigator.navigate(Screen.Explore) },
                         uiState =
                             if (submitted || !isResultsPage) {
                                 searchUiState

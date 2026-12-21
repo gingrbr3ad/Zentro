@@ -7,9 +7,11 @@
 
 package com.metrolist.shared.ui.design.expressive.components
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -49,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -83,12 +86,18 @@ import com.metrolist.shared.settings.ExpressiveMiniPlayerButton
 import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.settings.displayNames
 import com.metrolist.shared.settings.expressiveMiniPlayerButtons
+import com.metrolist.shared.ui.components.CrossfadeArtwork
 import com.metrolist.shared.ui.components.PlayerSheetSurface
 import com.metrolist.shared.ui.components.WavyCircularProgressIndicator
 import com.metrolist.shared.ui.components.currentSongArtworkShape
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.components.rememberArtworkShapeRotation
 import com.metrolist.shared.ui.components.rememberTrackMarquee
+import com.metrolist.shared.ui.design.zentro.player.islandArtworkSource
+import com.metrolist.shared.ui.design.zentro.player.islandProgress
+import com.metrolist.shared.ui.design.zentro.player.rememberIslandAccent
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
 import com.metrolist.shared.ui.haptics.HapticEvent
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -133,14 +142,24 @@ fun ExpressiveMiniPlayer(
     onSwipePrevious: () -> Unit = onSkipPrevious,
     playbackActionLabel: String? = null,
     playbackActionIcon: ImageVector? = null,
+    useIsland: Boolean = false,
+    nextArtworkUrl: String? = null,
+    artworkCrossfadeProgress: () -> Float = { 0f },
 ) {
     val settings = Settings.shared
     val buttons = settings.expressiveMiniPlayerButtons
     val haptics = rememberMetrolistHaptics()
     val scheme = MaterialTheme.colorScheme
-    val containerColor = scheme.primaryContainer
-    val onContainer = scheme.onPrimaryContainer
-    val artworkShape = if (settings.expressiveMiniPlayerCookieArtwork) currentSongArtworkShape() else CircleShape
+    val accent = if (useIsland) rememberIslandAccent(song.previewThumbnailUrl) else scheme.primary
+    val containerColor = if (useIsland) scheme.surfaceContainerHigh else scheme.primaryContainer
+    val onContainer = if (useIsland) scheme.onSurface else scheme.onPrimaryContainer
+    val artworkShape =
+        when {
+            settings.expressiveMiniPlayerCookieArtwork -> currentSongArtworkShape()
+            useIsland -> ZentroShapes.compact
+            else -> CircleShape
+        }
+    val showProgress = settings.showExpressiveMiniPlayerProgress && progressAvailable
     val marquee = rememberTrackMarquee(song.id, active, 3_000L)
     val layoutDirection = LocalLayoutDirection.current
     val scope = rememberCoroutineScope()
@@ -209,19 +228,19 @@ fun ExpressiveMiniPlayer(
                     },
                 ),
         onClick = onExpand,
-        cornerRadius = ExpressiveMiniPlayerCornerRadius,
+        cornerRadius = if (useIsland) 24.dp else ExpressiveMiniPlayerCornerRadius,
         expressive = true,
         color = containerColor,
         elevation = 3.dp,
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp)) {
-            val controlsMaxWidth = maxWidth * 0.5f
+        val progressModifier = if (useIsland && showProgress) Modifier.islandProgress(accent, progress) else Modifier
+        BoxWithConstraints(progressModifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp)) {
+            val controlsMaxWidth = if (useIsland) (maxWidth - 140.dp).coerceAtLeast(96.dp) else maxWidth * 0.5f
             Row(
                 modifier = Modifier.fillMaxWidth().height(ExpressiveMiniPlayerHeight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val showProgress = settings.showExpressiveMiniPlayerProgress && progressAvailable
-                val artworkSize = if (showProgress) ExpressiveMiniPlayerRingedArtworkSize else 44.dp
+                val artworkSize = if (!useIsland && showProgress) ExpressiveMiniPlayerRingedArtworkSize else 44.dp
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier.size(44.dp),
@@ -255,12 +274,24 @@ fun ExpressiveMiniPlayer(
                                     .fillMaxSize()
                                     .graphicsLayer { rotationZ = -artworkShapeRotation.value },
                         ) {
-                            AsyncImage(
-                                url = song.previewThumbnailUrl,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop,
-                            )
+                            if (useIsland) {
+                                CrossfadeArtwork(
+                                    currentUrl = song.previewThumbnailUrl,
+                                    nextUrl = nextArtworkUrl,
+                                    progress = artworkCrossfadeProgress,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize().islandArtworkSource(song.previewThumbnailUrl),
+                                    contentScale = ContentScale.Crop,
+                                    animate = active && ZentroMotion.enabled(),
+                                )
+                            } else {
+                                AsyncImage(
+                                    url = song.previewThumbnailUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
                             // Darkens the artwork only behind the white loading indicator.
                             if (showProgress && isLoading && active) {
                                 Box(
@@ -278,7 +309,7 @@ fun ExpressiveMiniPlayer(
                             }
                         }
                     }
-                    if (showProgress) {
+                    if (showProgress && !useIsland) {
                         WavyCircularProgressIndicator(
                             progress = progress,
                             modifier = Modifier.requiredSize(ExpressiveMiniPlayerProgressRingSize),
@@ -318,13 +349,14 @@ fun ExpressiveMiniPlayer(
                     Spacer(Modifier.width(8.dp))
                     Row(
                         modifier = Modifier.widthIn(max = controlsMaxWidth).height(48.dp).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (useIsland) 0.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         buttons.forEach { button ->
                             when (button) {
                                 ExpressiveMiniPlayerButton.PREVIOUS -> {
                                     ExpressiveMiniButton(
+                                        island = useIsland,
                                         icon = MetrolistIcons.Rounded.SkipPrevious,
                                         description = stringResource(Res.string.previous),
                                         background = scheme.onPrimary,
@@ -336,12 +368,23 @@ fun ExpressiveMiniPlayer(
 
                                 ExpressiveMiniPlayerButton.PLAY_PAUSE -> {
                                     ExpressiveMiniButton(
+                                        island = useIsland,
                                         icon =
                                             playbackActionIcon
                                                 ?: if (isPlaying) MetrolistIcons.Rounded.Pause else MetrolistIcons.Rounded.PlayArrow,
                                         description = playLabel,
-                                        background = scheme.primary,
-                                        tint = scheme.onPrimary,
+                                        background = accent,
+                                        emphasized = true,
+                                        tint =
+                                            if (!useIsland) {
+                                                scheme.onPrimary
+                                            } else if (accent.luminance() >
+                                                0.179f
+                                            ) {
+                                                Color.Black
+                                            } else {
+                                                Color.White
+                                            },
                                         enabled = playbackEnabled,
                                         onClick = onTogglePlay,
                                     )
@@ -349,6 +392,7 @@ fun ExpressiveMiniPlayer(
 
                                 ExpressiveMiniPlayerButton.NEXT -> {
                                     ExpressiveMiniButton(
+                                        island = useIsland,
                                         icon = MetrolistIcons.Rounded.SkipNext,
                                         description = stringResource(Res.string.next),
                                         background = scheme.onPrimary,
@@ -360,6 +404,7 @@ fun ExpressiveMiniPlayer(
 
                                 ExpressiveMiniPlayerButton.PLAYLIST -> {
                                     ExpressiveMiniButton(
+                                        island = useIsland,
                                         icon = MetrolistIcons.AutoMirrored.Outlined.PlaylistAdd,
                                         description = stringResource(Res.string.add_to_playlist),
                                         background = scheme.onPrimary,
@@ -374,6 +419,7 @@ fun ExpressiveMiniPlayer(
 
                                 ExpressiveMiniPlayerButton.SUBSCRIBE -> {
                                     ExpressiveMiniButton(
+                                        island = useIsland,
                                         icon =
                                             if (isArtistSubscribed) {
                                                 MetrolistIcons.Filled.PersonRemove
@@ -400,6 +446,7 @@ fun ExpressiveMiniPlayer(
 
                                 ExpressiveMiniPlayerButton.LIKE -> {
                                     ExpressiveMiniButton(
+                                        island = useIsland,
                                         icon = if (isLiked) MetrolistIcons.Filled.Favorite else MetrolistIcons.Outlined.FavoriteBorder,
                                         description =
                                             stringResource(
@@ -425,6 +472,8 @@ fun ExpressiveMiniPlayer(
 
 @Composable
 private fun ExpressiveMiniButton(
+    island: Boolean,
+    emphasized: Boolean = false,
     icon: ImageVector,
     description: String,
     background: Color,
@@ -435,18 +484,27 @@ private fun ExpressiveMiniButton(
     Box(
         modifier =
             Modifier
-                .size(36.dp)
+                .size(if (island) 48.dp else 36.dp)
                 .tvFocusHighlight(CircleShape, scale = 1f)
                 .clip(CircleShape)
-                .background(background)
+                .background(if (island) Color.Transparent else background)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = if (enabled) tint else tint.copy(alpha = 0.38f),
-            modifier = Modifier.size(22.dp),
-        )
+        val fill = if (island && emphasized) Modifier.size(40.dp).background(background, CircleShape) else Modifier
+        Box(fill, contentAlignment = Alignment.Center) {
+            Crossfade(
+                targetState = icon,
+                animationSpec = tween(if (island && ZentroMotion.enabled()) ZentroMotion.FEEDBACK_MILLIS else 0),
+                label = "miniPlayerAction",
+            ) { image ->
+                Icon(
+                    imageVector = image,
+                    contentDescription = description,
+                    tint = if (enabled) tint else tint.copy(alpha = 0.38f),
+                    modifier = Modifier.size(if (island) 24.dp else 22.dp),
+                )
+            }
+        }
     }
 }

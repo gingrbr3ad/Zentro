@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.metrolist.shared.generated.resources.*
 import com.metrolist.shared.playlistimport.PlaylistImportProgressIndicator
+import com.metrolist.shared.settings.useZentroThemeDefaults
 import com.metrolist.shared.ui.LocalIsTv
 import com.metrolist.shared.ui.components.CollapsingTopAppBar
 import com.metrolist.shared.ui.components.ExpressiveSwitch
@@ -112,6 +113,7 @@ import com.metrolist.shared.ui.components.RefreshIndicator
 import com.metrolist.shared.ui.components.SwipeBackLayout
 import com.metrolist.shared.ui.components.focusOutline
 import com.metrolist.shared.ui.components.singleLineMarquee
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
 import com.metrolist.shared.ui.equalizer.MetroEqScreen
 import com.metrolist.shared.ui.haptics.rememberMetrolistHaptics
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -973,10 +975,10 @@ private fun SettingsRootGroup(
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = group.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(start = 16.dp, end = 32.dp, top = 8.dp, bottom = 12.dp),
+            style = if (useZentroThemeDefaults) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+            color = if (useZentroThemeDefaults) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+            fontWeight = if (useZentroThemeDefaults) FontWeight.Bold else FontWeight.Medium,
+            modifier = Modifier.padding(start = 16.dp, end = 32.dp, top = 8.dp, bottom = 12.dp).semantics { heading() },
         )
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -989,6 +991,7 @@ private fun SettingsRootGroup(
                         subtitle = page.subtitle,
                         icon = page.icon,
                         customIcon = customPageIcons[pageId],
+                        iconTint = if (useZentroThemeDefaults) page.zentroTint() else null,
                         first = index == 0,
                         last = index == group.pages.lastIndex,
                         onClick = { onPageSelected(pageId) },
@@ -998,6 +1001,14 @@ private fun SettingsRootGroup(
         }
     }
 }
+
+@Composable
+private fun SettingsPageRegistration.zentroTint(): Color =
+    when (tone) {
+        SettingsTone.CYAN, SettingsTone.GREEN, SettingsTone.BLUE -> MaterialTheme.colorScheme.secondary
+        SettingsTone.NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.primary
+    }
 
 @Composable
 internal fun SettingsNavigationRow(
@@ -1019,9 +1030,16 @@ internal fun SettingsNavigationRow(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val shape = segmentedGroupShape(first, last, pressed)
+    val zentro = useZentroThemeDefaults && !LocalIsTv.current
+    val shape = if (zentro) connectedShape(first, last, 24.dp, 6.dp) else segmentedGroupShape(first, last, pressed)
     val containerColor by animateColorAsState(
-        if (pressed) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainer,
+        if (zentro) {
+            MaterialTheme.colorScheme.settingsRowContainerColor(pressed)
+        } else if (pressed) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
         label = "settingsRootRow",
     )
     Row(
@@ -1039,7 +1057,12 @@ internal fun SettingsNavigationRow(
     ) {
         val resolvedIconTint = iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
         Box(
-            modifier = Modifier.size(iconSize + 8.dp),
+            modifier =
+                if (zentro) {
+                    Modifier.size(iconSize + 16.dp).background(resolvedIconTint.copy(alpha = 0.12f), ZentroShapes.compact)
+                } else {
+                    Modifier.size(iconSize + 8.dp)
+                },
             contentAlignment = Alignment.Center,
         ) {
             if (customIcon != null) {
@@ -1052,7 +1075,7 @@ internal fun SettingsNavigationRow(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (zentro) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                 fontSize = titleFontSize,
             )
             subtitle?.let {
@@ -1163,7 +1186,14 @@ private fun SettingsItemRow(
     }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val shape = segmentedGroupShape(first, last, pressed)
+    val shape =
+        if (useZentroThemeDefaults &&
+            !LocalIsTv.current
+        ) {
+            connectedShape(first, last, 24.dp, 6.dp)
+        } else {
+            segmentedGroupShape(first, last, pressed)
+        }
     val background by animateColorAsState(
         targetValue =
             if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.settingsRowContainerColor(pressed),
@@ -1365,7 +1395,7 @@ private fun NavigationPaneItem(
             Icon(
                 imageVector = page.icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (useZentroThemeDefaults && !selected) page.zentroTint() else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(24.dp),
             )
         }

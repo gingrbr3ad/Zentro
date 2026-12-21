@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.shared.ui.components.focusOutline
+import com.metrolist.shared.ui.design.zentro.navigation.ZentroNavigationBar
 
 val LocalFloatingNavBar = compositionLocalOf { false }
 
@@ -90,6 +91,10 @@ private fun <T> FloatingNavigationBar(
     itemModifier: @Composable (T) -> Modifier,
     modifier: Modifier = Modifier,
 ) {
+    if (items.firstOrNull()?.key is Screen && separateKey == null) {
+        ZentroNavigationBar(items, selectedKey, onSelect, itemModifier, modifier)
+        return
+    }
     val pillItems = items.filter { it.key != separateKey }
     val separateItem = items.firstOrNull { it.key == separateKey }
 

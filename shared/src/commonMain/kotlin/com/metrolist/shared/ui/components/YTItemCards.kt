@@ -121,6 +121,9 @@ import com.metrolist.shared.settings.displayName
 import com.metrolist.shared.settings.displayTitle
 import com.metrolist.shared.state.SongMetadataState
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
+import com.metrolist.shared.ui.design.zentro.theme.ZentroShapes
+import com.metrolist.shared.ui.design.zentro.theme.ZentroSpacing
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.menu.artworkMenuActions
 import com.metrolist.shared.ui.menu.onSecondaryClick
@@ -328,8 +331,17 @@ fun SongListItem(
     val contentColor = colors.content
     val subtitleColor = colors.subtitle
     val linkColor = colors.link
-    val artworkShape = animatedCurrentSongArtworkShape(isCurrent, gridCellShape())
-    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent, isPlaying)
+    val zentro = useZentroBrowse()
+    val rowShape =
+        if (zentro) {
+            ZentroShapes.compact
+        } else if (isCurrent) {
+            CircleShape
+        } else {
+            gridCellShape()
+        }
+    val artworkShape = if (zentro) ZentroShapes.compact else animatedCurrentSongArtworkShape(isCurrent, gridCellShape())
+    val artworkRotation by rememberCurrentSongArtworkRotation(isCurrent && !zentro, isPlaying)
     val numberedArtwork = index != null && !showThumbnail && leadingContent == null
     Row(
         modifier =
@@ -337,9 +349,9 @@ fun SongListItem(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .alpha(if (enabled) 1f else 0.38f)
-                .clip(if (isCurrent) CircleShape else gridCellShape())
+                .clip(rowShape)
                 .background(colors.container)
-                .focusOutline(if (isCurrent) CircleShape else gridCellShape())
+                .focusOutline(rowShape)
                 .currentSongSemantics(isCurrent, isPlaying)
                 .combinedClickable(
                     onClick = {
@@ -388,7 +400,7 @@ fun SongListItem(
         }
 
         if (hasArtwork) {
-            val hasRotation = isCurrent || artworkRotation != 0f
+            val hasRotation = !zentro && (isCurrent || artworkRotation != 0f)
             Box(
                 modifier =
                     Modifier
@@ -1164,6 +1176,8 @@ fun GridCard(
     subtitleBadge: (@Composable () -> Unit)? = null,
 ) {
     val isArtist = artistId != null
+    val zentro = useZentroBrowse()
+    val radius = if (zentro) ZentroShapes.albumRadius else uiEnhanced(ThumbnailCornerRadius, 12.dp)
     Column(
         Modifier.fillMaxWidth(),
         horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
@@ -1176,8 +1190,8 @@ fun GridCard(
                 cover = cover,
                 localArtwork = localArtwork,
                 iconSize = 56.dp,
-                cornerRadius = uiEnhanced(ThumbnailCornerRadius, 12.dp),
-                shape = artistId?.let { artistArtworkShape(it) } ?: RoundedCornerShape(uiEnhanced(ThumbnailCornerRadius, 12.dp)),
+                cornerRadius = radius,
+                shape = artistId?.let { artistArtworkShape(it) } ?: RoundedCornerShape(radius),
                 iconModifier = iconModifier,
                 overlay = artworkOverlay,
                 isPlaylistArtwork = isPlaylistArtwork,
@@ -1185,10 +1199,10 @@ fun GridCard(
                 isPlaying = isPlaying,
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(if (zentro) ZentroSpacing.gap else 6.dp))
         Text(
             title,
-            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
+            style = if (zentro) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium.copy(lineHeight = 19.sp),
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -1229,19 +1243,21 @@ fun ListCard(
     isPlaying: Boolean = false,
     subtitleBadge: (@Composable () -> Unit)? = null,
 ) {
+    val zentro = useZentroBrowse()
+    val artworkSize = if (zentro) ZentroSpacing.thumbnail else 48.dp
     Row(
-        Modifier.fillMaxWidth().height(48.dp),
+        Modifier.fillMaxWidth().then(if (zentro) Modifier.heightIn(min = artworkSize) else Modifier.height(48.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Artwork(
             thumbnail,
             icon,
-            modifier = Modifier.squareArtworkSlot(48.dp, artworkAspectRatio).then(artworkModifier),
+            modifier = Modifier.squareArtworkSlot(artworkSize, artworkAspectRatio).then(artworkModifier),
             iconSize = 24.dp,
             cover = cover,
             localArtwork = localArtwork,
-            cornerRadius = ThumbnailCornerRadius,
-            shape = artistId?.let { artistArtworkShape(it) } ?: gridCellShape(),
+            cornerRadius = if (zentro) 12.dp else ThumbnailCornerRadius,
+            shape = artistId?.let { artistArtworkShape(it) } ?: if (zentro) ZentroShapes.compact else gridCellShape(),
             iconModifier = iconModifier,
             overlay = artworkOverlay,
             isPlaylistArtwork = isPlaylistArtwork,
@@ -1252,7 +1268,7 @@ fun ListCard(
         Column(Modifier.weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 17.sp),
+                style = if (zentro) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium.copy(lineHeight = 17.sp),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

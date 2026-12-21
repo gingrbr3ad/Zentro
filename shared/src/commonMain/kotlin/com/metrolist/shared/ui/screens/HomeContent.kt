@@ -222,6 +222,8 @@ fun HomeContent(
     onLoadMore: (() -> Unit)? = null,
     speedDialSurpriseAtEndOfFirstPage: Boolean = false,
     header: (LazyListScope.(horizontalShelves: Boolean) -> Unit)? = null,
+    featured: (@Composable (List<HomeShelf>) -> Unit)? = null,
+    moodsFirst: Boolean = false,
     shelfCache: HomeShelfCache? = null,
     onPlaySongs: ((List<SongItem>) -> Unit)? = null,
 ) {
@@ -242,6 +244,10 @@ fun HomeContent(
         val horizontalShelves = prefersHorizontalShelves(maxWidth, maxHeight)
         val effectiveShelves =
             shelves ?: (shelfCache ?: localShelfCache).build(uiState, text, maxWidth)
+        val orderedShelves =
+            remember(effectiveShelves, moodsFirst) {
+                if (moodsFirst) effectiveShelves.sortedBy { it.style != HomeShelfStyle.MOOD_AND_GENRES } else effectiveShelves
+            }
 
         DragScrollableColumn(
             state = listState,
@@ -251,9 +257,14 @@ fun HomeContent(
             verticalArrangement = Arrangement.spacedBy(if (isWide) 16.dp else 8.dp),
         ) {
             header?.invoke(this, horizontalShelves)
+            if (featured != null && orderedShelves.isNotEmpty()) {
+                item(key = "featured_music") {
+                    featured(orderedShelves)
+                }
+            }
 
             renderHomeShelves(
-                shelves = effectiveShelves,
+                shelves = orderedShelves,
                 shuffleLabel = text.shuffle,
                 onItemClick = onItemClick,
                 onVideoItemClick = onVideoItemClick,

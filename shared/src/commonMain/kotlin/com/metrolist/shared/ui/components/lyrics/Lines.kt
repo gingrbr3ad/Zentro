@@ -81,6 +81,8 @@ import com.metrolist.shared.ui.components.lyrics.words.measureSyllableRomanizati
 import com.metrolist.shared.ui.components.lyrics.words.rememberFormattedMainText
 import com.metrolist.shared.ui.components.lyrics.words.romanizedSyllableText
 import com.metrolist.shared.ui.components.lyrics.words.withLyricsMotion
+import com.metrolist.shared.ui.design.zentro.player.zentroLyricFocus
+import com.metrolist.shared.ui.design.zentro.theme.ZentroMotion
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -780,6 +782,8 @@ internal class LineLookState(
 @Composable
 internal fun InlineLyricsLine(
     entry: LyricsEntry,
+    zentro: Boolean,
+    motion: Boolean,
     isActive: Boolean,
     signedDistance: Int = 0,
     distance: Int,
@@ -892,20 +896,35 @@ internal fun InlineLyricsLine(
     val unlitAlpha =
         if (compactLines) {
             0.58f
+        } else if (zentro && !isPlusLighter) {
+            when {
+                isSelectionMode || !isAutoScrollEnabled -> 0.76f
+                distance <= 1 -> 0.60f
+                else -> 0.45f
+            }
         } else if (isPlusLighter) {
             0.2f
         } else {
             0.35f
         }
-    val targetFocusedAlpha = unlitAlpha
+    val targetFocusedAlpha = if (zentro && !compactLines && !isPlusLighter) 0.32f else unlitAlpha
     val targetAlpha = if (isActive) 1f else unlitAlpha
-    val targetTranslationAlpha = if (isActive) 0.5f else unlitAlpha
+    val targetTranslationAlpha =
+        if (isActive && zentro) {
+            0.8f
+        } else if (isActive) {
+            0.5f
+        } else {
+            unlitAlpha
+        }
 
-    val staggerDurationMs = (750 + staggerDelayMs).toInt()
-    val scaleStaggerDurationMs = (800 + staggerDelayMs * 2).toInt()
+    val staggerDurationMs = if (zentro) ZentroMotion.NAVIGATION_MILLIS else (750 + staggerDelayMs).toInt()
+    val scaleStaggerDurationMs = if (zentro) ZentroMotion.EXPANSION_MILLIS else (800 + staggerDelayMs * 2).toInt()
     val targetScale =
-        if (isActive || !isAutoScrollEnabled || isSelectionMode) {
+        if (!motion || isActive || !isAutoScrollEnabled || isSelectionMode) {
             1.0f
+        } else if (zentro) {
+            if (distance <= 1) 0.98f else 0.95f
         } else if (isLrcSynced) {
             when (distance) {
                 0, 1 -> 0.97f
@@ -924,7 +943,7 @@ internal fun InlineLyricsLine(
             visibility = if (alwaysShowBackgroundLines || isActive || isSelectionMode) 1f else 0f,
             scale = targetScale,
         )
-    val lineLook = remember(entry) { LineLookState(lineLookTarget) }
+    val lineLook = remember(entry, motion, if (motion) null else lineLookTarget) { LineLookState(lineLookTarget) }
     LaunchedEffect(lineLook, lineLookTarget) {
         lineLook.animateTo(lineLookTarget, staggerDurationMs, scaleStaggerDurationMs)
     }
@@ -1040,6 +1059,14 @@ internal fun InlineLyricsLine(
             Modifier
                 .fillMaxWidth()
                 .then(
+                    if (zentro && !isSelectionMode && !compactLines && isLrcSynced) {
+                        Modifier.zentroLyricFocus(visualAlignment, colorScheme.primary) {
+                            (lineLook.alpha - 0.76f) / 0.24f
+                        }
+                    } else {
+                        Modifier
+                    },
+                ).then(
                     if (isSelected) {
                         Modifier
                             .background(

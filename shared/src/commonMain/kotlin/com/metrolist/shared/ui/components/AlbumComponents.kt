@@ -35,6 +35,7 @@ import com.metrolist.shared.model.AlbumItem
 import com.metrolist.shared.model.SongItem
 import com.metrolist.shared.model.albumTotalDuration
 import com.metrolist.shared.ui.components.images.AsyncImage
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
 import com.metrolist.shared.ui.menu.artistLinksText
 import com.metrolist.shared.ui.navigation.AlbumArtworkRole
 import com.metrolist.shared.ui.navigation.AlbumArtworkSource
@@ -58,6 +59,7 @@ fun AlbumHeader(
     titleModifier: Modifier = Modifier,
 ) {
     CollectionHeader(
+        artworkUrl = CollectionPreviews.album(album.id)?.thumbnail ?: album.thumbnail,
         isWide = isWide,
         isMedium = isMedium,
         modifier = modifier,
@@ -68,13 +70,13 @@ fun AlbumHeader(
         Text(
             text = album.title,
             modifier = titleModifier,
-            style = MaterialTheme.typography.headlineMediumEmphasized,
+            style = if (useZentroBrowse()) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMediumEmphasized,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = artistLinksText(album.artists, onArtistClick) ?: AnnotatedString(""),
-            style = MaterialTheme.typography.titleLarge,
+            style = if (useZentroBrowse()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

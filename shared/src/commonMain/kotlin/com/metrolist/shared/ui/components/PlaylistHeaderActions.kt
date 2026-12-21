@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.add_to_favorites
 import com.metrolist.shared.generated.resources.remove_from_favorites
+import com.metrolist.shared.ui.design.zentro.browse.useZentroBrowse
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import org.jetbrains.compose.resources.stringResource
@@ -55,7 +56,17 @@ fun PlaylistHeaderActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showPlayback) {
-            HeaderPlaybackButtons(onPlayAll, onShuffle, playLabel, shuffleLabel, buttonHeight, Modifier.weight(1f))
+            val zentro = useZentroBrowse()
+            HeaderPlaybackButtons(
+                onPlayAll,
+                onShuffle,
+                playLabel,
+                shuffleLabel,
+                buttonHeight,
+                Modifier.weight(1f),
+                playFirst = zentro,
+                tonalShuffle = zentro,
+            )
         } else {
             Spacer(Modifier.weight(1f))
         }

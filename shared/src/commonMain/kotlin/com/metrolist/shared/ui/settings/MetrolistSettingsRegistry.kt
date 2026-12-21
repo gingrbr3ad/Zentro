@@ -253,26 +253,51 @@ fun rememberMetrolistSettingsRegistry(
         SettingsTone.BLUE,
     )
 
+    val android = host.platform == SettingsPlatform.ANDROID
+    if (android) {
+        builder.registerZentroPersonalization(host)
+        customPage(
+            SettingsPageId.ACCOUNT,
+            stringResource(Res.string.account),
+            stringResource(Res.string.zentro_account_summary),
+            MetrolistIcons.Outlined.AccountCircle,
+            SettingsTone.CYAN,
+        )
+    }
     builder.rootGroup(
         stringResource(Res.string.settings_interface),
-        SettingsPageId.APPEARANCE,
-        SettingsPageId.CONTENT,
+        *buildList {
+            add(SettingsPageId.APPEARANCE)
+            if (android) add(SettingsPageId.PERSONALIZATION)
+            add(SettingsPageId.CONTENT)
+        }.toTypedArray(),
     )
     builder.rootGroup(
         stringResource(Res.string.settings_playback),
-        SettingsPageId.PLAYER,
-        SettingsPageId.LYRICS,
+        *buildList {
+            add(SettingsPageId.PLAYER)
+            if (android) {
+                add(SettingsPageId.AUDIO_QUALITY)
+                if (SettingsPageId.EQUALIZER in host.availablePages) add(SettingsPageId.EQUALIZER)
+            }
+            add(SettingsPageId.LYRICS)
+        }.toTypedArray(),
     )
-    builder.rootGroup(stringResource(Res.string.settings_privacy_security), SettingsPageId.PRIVACY)
+    builder.rootGroup(
+        stringResource(Res.string.settings_privacy_security),
+        *listOf(SettingsPageId.ACCOUNT, SettingsPageId.PRIVACY)
+            .filter { it == SettingsPageId.PRIVACY || (android && it in host.availablePages) }
+            .toTypedArray(),
+    )
     builder.rootGroup(
         stringResource(Res.string.settings_storage_data),
-        *listOf(SettingsPageId.STORAGE, SettingsPageId.BACKUP_RESTORE)
+        *listOf(SettingsPageId.DOWNLOADS, SettingsPageId.STORAGE, SettingsPageId.BACKUP_RESTORE)
             .filter {
-                it in host.availablePages
+                if (it == SettingsPageId.DOWNLOADS) android else it in host.availablePages
             }.toTypedArray(),
     )
     builder.rootGroup(
-        stringResource(Res.string.settings_application_about),
+        stringResource(if (android) Res.string.advanced else Res.string.settings_application_about),
         *listOf(
             SettingsPageId.UPDATES,
             SettingsPageId.ANDROID_AUTO,
@@ -282,5 +307,6 @@ fun rememberMetrolistSettingsRegistry(
         ).filter { it in host.availablePages }
             .toTypedArray(),
     )
-    return organizeSettingsRegistry(builder.build())
+    val registry = builder.build()
+    return organizeSettingsRegistry(if (android) registry.withZentroPlaybackPages() else registry)
 }

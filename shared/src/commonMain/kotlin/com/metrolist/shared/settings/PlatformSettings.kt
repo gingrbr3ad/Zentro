@@ -12,6 +12,8 @@ internal expect fun defaultMultiplatformSettings(): MultiplatformSettings
 
 internal expect fun defaultMinimizeToTrayOnClose(): Boolean
 
+internal expect val useZentroThemeDefaults: Boolean
+
 internal expect fun isDesktopMac(): Boolean
 
 internal val largeSettingKeys =
